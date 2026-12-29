@@ -30,14 +30,14 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Email' ) ) {
 			$this->id = 'alg_wc_wl_stock';
 
 			// this is the title in WooCommerce Email settings
-			$this->title = 'Wish List - Product in stock';
+			$this->title = __( 'Wish List - Product in stock', 'wish-list-for-woocommerce' );
 
 			// this is the description in WooCommerce email settings
-			$this->description = 'Sends emails to customers when items they have added to wish list change status from "out of stock" to "in stock".';
+			$this->description = __( 'Sends emails to customers when items they have added to wish list change status from "out of stock" to "in stock".', 'wish-list-for-woocommerce' );
 
 			// these are the default heading and subject lines that can be overridden using the settings
-			$this->heading = 'Item in stock';
-			$this->subject = 'Item in stock';
+			$this->heading = __( 'Item in stock', 'wish-list-for-woocommerce' );
+			$this->subject = __( 'Item in stock', 'wish-list-for-woocommerce' );
 
 			// these define the locations of the templates that this email should use, we'll just use the new order template since this email is similar
 			$this->template_html = 'emails/alg_wcwl-item_has_stock.php';
@@ -72,15 +72,20 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Email' ) ) {
 			$this->message     = str_replace( '{site_title}', '<a href="' . $product_permalink . '">' . $this->get_blogname() . '</a>', $this->message );
 			$this->email_type  = 'html';
 
-			if ( $user_registered ) {
-				$user          = get_user_by( 'id', $user_id );
-				$this->message = str_replace( '{username}', '<strong>' . $user->display_name . '</strong>', $this->message );
+			$user = $user_registered ? get_user_by( 'id', $user_id ) : false;
+			if ( $user_registered && ! $user ) {
+				return; // The account was deleted while the email was waiting.
+			}
+			if ( $user ) {
+				$this->message = str_replace( '{username}', '<strong>' . esc_html( $user->display_name ) . '</strong>', $this->message );
 			} else {
 				$this->message = str_replace( '{username}', '', $this->message );
 			}
 
 			$this->message = apply_filters( 'the_content', $this->message );
-			$result        = $this->send( $email, $this->get_subject(), $this->get_content(), $this->get_headers(), $this->get_attachments() );
+			$unsubscribe   = Alg_WC_Wish_List_Unsubscribe::get_url( 'stock', $user_id );
+			$this->message .= Alg_WC_Wish_List_Unsubscribe::get_email_line( $unsubscribe );
+			$result        = $this->send( $email, $this->get_subject(), $this->get_content(), $this->get_headers() . Alg_WC_Wish_List_Unsubscribe::get_headers( $unsubscribe ), $this->get_attachments() );
 		}
 
 		/**
@@ -114,7 +119,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Email' ) ) {
 
 			$new_options = array(
 				'message' => array(
-					'title'       => 'Message',
+					'title'       => __( 'Message', 'wish-list-for-woocommerce' ),
 					'desc_tip'    => __( 'Available placeholders: ', 'wish-list-for-woocommerce' ) . '<br />' . '{username}' . '<br />' . '{product_name}' . '<br />' . '{site_title}',
 					'type'        => 'textarea',
 					'description' => __( 'Email message displayed to customers', 'wish-list-for-woocommerce' ),

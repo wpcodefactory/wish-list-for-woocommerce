@@ -215,11 +215,14 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Email_Sharing' ) ) {
 			$send_to        = sanitize_text_field( $args['alg_wc_wl_email_send_to'] );
 			$send_to_admin  = 'admin' === $send_to ? true : false;
 			$emails_arr     = array_values( array_filter( array_map( 'trim', explode( ',', $emails ) ) ) );
-			$to             = implode( ',', $emails_arr );
 			$from_email     = filter_var( $args['alg_wc_wl_from_email'], FILTER_SANITIZE_EMAIL );
 			$from_name      = sanitize_text_field( $args['alg_wc_wl_from_name'] );
 			$subject        = sanitize_text_field( $args['alg_wc_wl_subject'] );
 			$headers        = array( 'Content-Type: text/html; charset=UTF-8' );
+			// The email comes from the shop, because mail servers refuse a sender the shop does not own. Answers go to the customer.
+			if ( is_email( $from_email ) ) {
+				$headers[] = 'Reply-To: ' . trim( str_replace( array( '<', '>', '"', ',', ';', ':' ), '', $from_name ) ) . ' <' . $from_email . '>';
+			}
 			$alg_wc_wl      = alg_wc_wish_list();
 			remove_action( Alg_WC_Wish_List_Actions::WISH_LIST_TABLE_BEFORE, array( $alg_wc_wl, 'handle_social' ) );
 			remove_action( Alg_WC_Wish_List_Actions::WISH_LIST_TABLE_AFTER, array( $alg_wc_wl, 'handle_social' ) );
@@ -242,14 +245,10 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Email_Sharing' ) ) {
 				if ( $send_to_admin ) {
 					$admin_emails = sanitize_text_field( get_option( Alg_WC_Wish_List_Settings_Social::OPTION_EMAIL_ADMIN_EMAILS, get_option( 'admin_email' ) ) );
 					$admin_emails_valid = $this->validate_emails( $admin_emails );
-					if ( ! empty( $from_name ) && ! empty( $from_email ) ) {
-						$headers[] = 'From: ' . $from_name . ' <' . $from_email . '>';
-					}
 					if ( $admin_emails_valid ) {
 						if ( $this->is_email_send_rate_limited() ) {
 							$errors->add( 'rate_limited', __( 'Please wait a few seconds before sending another email.', 'wish-list-for-woocommerce' ) );
 						} else {
-							$to               = $admin_emails;
 							$body             = alg_wc_wl_locate_template( 'email-template.php',
 								array(
 									'message'    => $message,
@@ -258,7 +257,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Email_Sharing' ) ) {
 								) );
 							$complete_message = Alg_WC_Wish_List_Email::wrap_in_wc_email_template( $body, $subject );
 							$mailer           = WC()->mailer();
-							$mailer->send( $to, $subject, $complete_message, $headers, '' );
+							$mailer->send( $admin_emails, $subject, $complete_message, $headers, '' );
 						}
 					}
 				} else {
@@ -279,9 +278,6 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Email_Sharing' ) ) {
 						if ( $this->is_email_send_rate_limited() ) {
 							$errors->add( 'rate_limited', __( 'Please wait a few seconds before sending another email.', 'wish-list-for-woocommerce' ) );
 						} else {
-							if ( ! empty( $from_name ) && ! empty( $from_email ) ) {
-								$headers[] = 'From: ' . $from_name . ' <' . $from_email . '>';
-							}
 							$body             = alg_wc_wl_locate_template( 'email-template.php',
 								array(
 									'message'    => $message,
@@ -290,7 +286,11 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Email_Sharing' ) ) {
 								) );
 							$complete_message = Alg_WC_Wish_List_Email::wrap_in_wc_email_template( $body, $subject );
 							$mailer           = WC()->mailer();
-							$email_response   = $mailer->send( $to, $subject, $complete_message, $headers, '' );
+							$email_response   = true;
+							// One email each, so that friends do not see each other's address.
+							foreach ( array_unique( $emails_arr ) as $friend_email ) {
+								$email_response = $mailer->send( $friend_email, $subject, $complete_message, $headers, '' ) && $email_response;
+							}
 							if ( ! $email_response ) {
 								$errors->add( 'error_sending_email', __( 'Sorry, Some error occurred. Please, try again later.', 'wish-list-for-woocommerce' ) );
 							}

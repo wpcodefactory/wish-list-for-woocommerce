@@ -39,13 +39,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Subtotal' ) ) {
 		 * @param $attributes
 		 */
 		function display_subtotal( $wish_list_query, $attributes, $params ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query var used to identify a shared wishlist view, no data mutation.
-			$user_id_from_query_string = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ) : '';
-			$shared_user               = Alg_WC_Wish_List_Query_Vars::parse_shared_user_id( $user_id_from_query_string );
-			$queried_user_id           = $shared_user['user_id'] ? $shared_user['user_id'] : $shared_user['guest_id'];
-			// Doesn't show if queried user id is the user itself
-			if ( $queried_user_id && Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id() != $queried_user_id ) {
-				return $wish_list_query;
+			// The owner's tools are not shown on a shared list.
+			if ( Alg_WC_Wish_List_Query_Vars::is_shared_view() ) {
+				return;
 			}
 			if (
 				'yes' === get_option( 'alg_wc_wl_subtotal', 'no' ) &&
@@ -56,10 +52,17 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Subtotal' ) ) {
 				$wishlist       = array();
 				while ( $wish_list_query->have_posts() ) {
 					$wish_list_query->the_post();
-					$product                  = wc_get_product( get_the_ID() );
-					$qty                      = apply_filters( 'alg_wc_wl_subtotal_qty', 1, $product, $attributes );
-					$subtotal_value           += (float) $qty * (float) $product->get_price();
-					$wishlist[ get_the_ID() ] = array( 'subtotal' => (float) $qty * (float) $product->get_price(), 'price' => (float) $product->get_price() );
+					$variation_id = ! empty( $attributes[ get_the_ID() ]['variation_id'] ) ? $attributes[ get_the_ID() ]['variation_id'] : 0;
+					$product      = $variation_id ? wc_get_product( $variation_id ) : false;
+					$product      = $product ? $product : wc_get_product( get_the_ID() );
+					if ( ! $product ) {
+						continue;
+					}
+					$qty            = apply_filters( 'alg_wc_wl_subtotal_qty', 1, $product, $attributes );
+					$price          = self::get_unit_price( $product );
+					$subtotal_value += (float) $qty * $price;
+
+					$wishlist[ $product->get_id() ] = array( 'subtotal' => (float) $qty * $price, 'price' => $price );
 				}
 				wp_reset_postdata();
 				$args['subtotal_value']       = (float) $subtotal_value;
@@ -70,6 +73,20 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Subtotal' ) ) {
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted template HTML rendered by plugin/theme template loader.
 				echo alg_wc_wl_locate_template( 'alg_wcwl-subtotal.php', $args );
 			}
+		}
+
+		/**
+		 * Returns the price of one piece, with or without tax as in the shop.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   WC_Product  $product
+		 *
+		 * @return float
+		 */
+		public static function get_unit_price( $product ) {
+			return '' === (string) $product->get_price() ? 0.0 : (float) wc_get_price_to_display( $product );
 		}
 
 		/**

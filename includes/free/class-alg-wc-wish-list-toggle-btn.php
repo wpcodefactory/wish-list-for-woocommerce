@@ -178,7 +178,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Toggle_Btn' ) ) {
 		private static function position_button_inside_product_gallery() {
 			?>
 			<script>
-				jQuery( window ).load( function () {
+				jQuery( window ).on( 'load', function () {
 					jQuery( '.alg-wc-wl-btn-wrapper' ).detach().appendTo( '.woocommerce-product-gallery' );
 				} );
 			</script>

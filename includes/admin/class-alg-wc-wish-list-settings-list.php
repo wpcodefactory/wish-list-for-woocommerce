@@ -209,6 +209,39 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Settings_List' ) ) :
 				),
 
 				array(
+					'title' => __( 'Tools for customers', 'wish-list-for-woocommerce' ),
+					'type'  => 'title',
+					'desc'  => __( 'For stores with multiple wishlists switched on.', 'wish-list-for-woocommerce' ),
+					'id'    => 'alg_wc_wl_list_tools_opts',
+				),
+				array(
+					'title'   => __( 'Rename', 'wish-list-for-woocommerce' ),
+					'desc'    => __( 'Customers can rename their lists', 'wish-list-for-woocommerce' ),
+					'id'      => Alg_WC_Wish_List_Manage_Lists::OPTION_RENAME,
+					'default' => 'no',
+					'type'    => 'checkbox',
+				),
+				array(
+					'title'   => __( 'Move products', 'wish-list-for-woocommerce' ),
+					'desc'    => __( 'Customers can move a product to another list', 'wish-list-for-woocommerce' ),
+					'id'      => Alg_WC_Wish_List_Manage_Lists::OPTION_MOVE,
+					'default' => 'no',
+					'type'    => 'checkbox',
+				),
+				array(
+					'title'    => __( 'Public or private', 'wish-list-for-woocommerce' ),
+					'desc'     => __( 'Customers can make a list private', 'wish-list-for-woocommerce' ),
+					'desc_tip' => __( 'Nobody else can open a private list, even with the share link.', 'wish-list-for-woocommerce' ),
+					'id'       => Alg_WC_Wish_List_Manage_Lists::OPTION_PRIVACY,
+					'default'  => 'no',
+					'type'     => 'checkbox',
+				),
+				array(
+					'type' => 'sectionend',
+					'id'   => 'alg_wc_wl_list_tools_opts',
+				),
+
+				array(
 					'title' => __( 'Duplicate', 'wish-list-for-woocommerce' ),
 					'type'  => 'title',
 					'desc'  => __( 'Duplicate functionality for wishlist.', 'wish-list-for-woocommerce' ),

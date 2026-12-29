@@ -2,9 +2,9 @@
 Contributors: wpcodefactory, omardabbas, karzin, anbinder, kousikmukherjeeli
 Tags: woocommerce, wishlist, woocommerce wishlist, add to wishlist, product wishlist
 Requires at least: 6.1
-Tested up to: 7.1
-Stable tag: 3.6.1
-Requires PHP: 5.6.0
+Tested up to: 7.2
+Stable tag: 4.0.0
+Requires PHP: 7.4
 License: GNU General Public License v3.0
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,8 @@ ___
 * Allow users to select which lists to add products to
 * Customize design of wishlists tabs in wishlist page to reflect your store identity & branding
 * Allow customers to create & delete wishlists with single clicks
+* Let customers rename their lists, move products from one list to another and make a list private
+* The plugin asks before a list is deleted
 
 ### 🚀 Add to Wishlist Button Customization ###
 
@@ -136,12 +138,18 @@ All what's listed above (and more) is available in the free version, but for tho
 
 🏆 The Pro version unlocks more advanced features like:
 
+* **Gift registry:** customers turn a list into a registry for a wedding, a birthday or a new baby. Friends open the link, choose a gift and buy it in your shop, and nothing is bought twice. The order shows who the gift is for
+* **Offers to waiting customers:** choose a product, see how many customers saved it and send each of them a coupon of their own. You see the orders and the net sales of every offer
+* **Price alerts:** shoppers choose a price, or any drop, and get one email when it happens, with or without an account
+* **News about saved products:** emails when a product goes on sale or is almost gone, and a reminder for lists that did not change for a while. Every email has a link to stop them
+* **Insights:** the most wanted products, who wants them, the prices shoppers wait for, and what was bought after it was saved
+* **AI email texts:** AI writes the subject and the text of these emails, you check them before they are used (uses WPFactory AI credits, 100 free credits a month)
 * Show/hide Add to Wishlist button based on product tag
 * Use a custom hook for wishlist button
 * Allow customers to reorder items in their wishlist using drag & drop
 * Allow customers to reorder items in their wishlist using navigational up/down arrows
 * Advanced reporting for admin
-* Allow wishlist page import using CSV
+* Import wishlists from a CSV file
 * Premium support
 
 And much more to come soon.
@@ -222,6 +230,22 @@ Yes, you can find it [here](https://wpfactory.com/item/wish-list-woocommerce/?ut
 
 * Create a **wish-list-for-woocommerce** folder in your theme and paste the template there
 
+= Who gets emails about sales, reminders and offers? =
+Only customers with an account who said yes. They find the choice under their wishlist. You can change this in **Emails > Customer emails**, for example when customers already agreed somewhere else. Price alerts go to shoppers who asked for them.
+
+= How does the gift registry stop double gifts? =
+A gift counts as chosen when a friend orders it in your shop, or says that they buy it somewhere else. The cart and the checkout check it once more. When an order is cancelled or refunded, the gift is free again. The owner of the list does not see the chosen gifts before the event, if they want a surprise.
+
+== External services ==
+
+The Pro version can connect to **WPFactory AI** (https://ai.wpfactory.com), a service run by WPFactory, to write the texts of wishlist emails. It is optional. Nothing is sent until a site administrator connects the site on WPFactory > AI Credits and somebody clicks "Write with AI". The free version does not use this service.
+
+* When you connect: the site address and the email address you enter.
+* When you click "Write with AI": the name and language of the shop, the kind of email with its standard text, the note you typed and, for an offer, the name and short description of the product.
+* No customer or order data is sent. Names, prices, discounts and dates are placeholders that the plugin fills in on your site.
+
+WPFactory AI passes the text to Anthropic, its AI provider, to produce the answer. It keeps only numbers about each request, never its content. Terms: https://wpfactory.com/terms-conditions/#wpfactory-ai and privacy policy: https://wpfactory.com/privacy-policy/#wpfactory-ai
+
 == Installation ==
 
 **Follow these simplified steps to get your plugin up and running:**
@@ -258,6 +282,37 @@ Once activated, access the plugin's settings by navigating to “WooCommerce > S
 8. Choose if you want to notify your users about items being added to wish list
 
 == Changelog ==
+
+= 4.0.0 - 29/12/2026 =
+* New - Multiple wishlists - Customers can rename a list, move products between lists and make a list private. Three new options, off by default.
+* New - Pro - Gift registry.
+* New - Pro - Price alerts, and the `[alg_wc_wl_price_alert]` shortcode.
+* New - Pro - Offers to customers who saved a product.
+* New - Pro - Emails when a saved product goes on sale or is almost gone, and reminders.
+* New - Pro - Insights: most wanted products, who wants them and sales after saving.
+* New - Pro - AI writes the texts of wishlist emails (WPFactory AI credits).
+* New - Pro - Import - A CSV file can be uploaded on the import page.
+* New - Wishlists are part of the WordPress tools to export and erase personal data.
+* New - Back in stock emails have a link to stop them.
+* Dev - Settings - New design with tabs. All settings stay the same.
+* Dev - Buttons and dialogs work with the keyboard and have names for screen readers.
+* Dev - The plugin asks before a wishlist is deleted.
+* Fix - "Remove when purchased" removes a product when the order is paid, also with the Checkout block and for variations. Before, it did so when an order was cancelled or refunded.
+* Fix - Named lists count in the reports, in the popularity numbers and for back in stock emails.
+* Fix - Lists, notes and quantities of guests are kept when they log in or register.
+* Fix - Share links of guests do not contain their guest ID anymore. Old links still open the list to view.
+* Fix - Notes with "&", "+" and accented letters are saved in full.
+* Fix - The buttons work on cached pages that are older than a day.
+* Fix - A second variation of the same product can be added.
+* Fix - Removing a product works in My Account.
+* Fix - Pro - "Latest" and "Oldest" sorting were the wrong way round, and products without a price were hidden.
+* Fix - Pro - Import - Error on PHP 8 when no file was set.
+* Security - Requests of guests are refused everywhere when only customers with an account can use wishlists.
+* Dev - PHP 7.4 or newer is needed now, like for WordPress and WooCommerce.
+* Dev - Pro - WPFactory Key Manager - Library updated (to v1.1.3).
+* Dev - Pro - WPFactory AI - Library added (v1.8.0).
+* Dev - WPFactory Cross-Selling - Library updated (to v1.2.4).
+* Tested up to: 7.2.
 
 = 3.6.1 - 23/11/2026 =
 * WC tested up to: 11.3.

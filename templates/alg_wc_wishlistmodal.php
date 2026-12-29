@@ -13,8 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 ?>
 
 <div class="algwcwishlistmodal-container js-algwcwishlistmodal-container">
-    <div class="algwcwishlistmodal js-algwcwishlistmodal" data-modal="a">
-        <button type="button" class="iziToast-close page__btn--cancel js-algwcwishlistmodal-btn-close">
+    <div class="algwcwishlistmodal js-algwcwishlistmodal" data-modal="a" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e( 'Wishlist', 'wish-list-for-woocommerce' ); ?>">
+        <button type="button" class="iziToast-close page__btn--cancel js-algwcwishlistmodal-btn-close" aria-label="<?php esc_attr_e( 'Close', 'wish-list-for-woocommerce' ); ?>">
             x
         </button>
 

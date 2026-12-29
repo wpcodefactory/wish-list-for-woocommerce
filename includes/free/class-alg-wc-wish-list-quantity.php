@@ -140,6 +140,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Quantity' ) ) {
 				return;
 			}
 			check_ajax_referer( 'alg-wc-wl-security-save-qty', 'security' );
+			if ( ! Alg_WC_Wish_List_Store::current_visitor_can_edit() ) {
+				die();
+			}
 			if (
 				! isset( $_POST['qty'] ) ||
 				empty( $qty = intval( $_POST['qty'] ) ) ||
@@ -188,16 +191,13 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Quantity' ) ) {
 						return urlParams.get( 'wtab' ) || 0;
 					}
 					function saveQty( qty, prodId ) {
-						let request = new XMLHttpRequest();
-						request.open( 'POST', '<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>', true );
-						request.setRequestHeader( 'Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8' );
-						request.send(
-							'action=alg_wc_wl_save_qty' +
-							'&qty=' + qty +
-							'&security=' + '<?php echo esc_js( wp_create_nonce( 'alg-wc-wl-security-save-qty' ) ); ?>' +
-							'&prod_id=' + prodId +
-							'&wltab_id=' + getWtab()
-						);
+						window.alg_wc_wl_save_field( {
+							action: 'alg_wc_wl_save_qty',
+							qty: qty,
+							security: '<?php echo esc_js( wp_create_nonce( 'alg-wc-wl-security-save-qty' ) ); ?>',
+							prod_id: prodId,
+							wltab_id: getWtab()
+						}, 'qty' );
 					}
 					document.body.addEventListener( "focusout", function ( event ) {
 						if (
@@ -366,13 +366,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Quantity' ) ) {
 		 * @return bool
 		 */
 		protected function is_shared_wishlist_view() {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query var used to identify a shared wishlist view, no data mutation.
-			$user_id_from_query_string = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ) : '';
-			$shared_user               = Alg_WC_Wish_List_Query_Vars::parse_shared_user_id( $user_id_from_query_string );
-			$queried_user_id           = $shared_user['user_id'] ? $shared_user['user_id'] : $shared_user['guest_id'];
-
-			// Doesn't show if queried user id is the user itself.
-			return $queried_user_id && (string) Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id() !== (string) $queried_user_id;
+			return Alg_WC_Wish_List_Query_Vars::is_shared_view();
 		}
 	}
 }

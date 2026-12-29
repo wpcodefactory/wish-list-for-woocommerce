@@ -15,20 +15,13 @@ if ( ! defined( 'ABSPATH' ) )
 <?php
 $current_tab_id = '-99';
 
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-$wtab_get = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
-if ( $wtab_get > 0 ) {
-	$current_tab_id = $wtab_get;
-}
-
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-$user_tab = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ) : '';
-if ( $current_tab_id == '-99' && $user_tab ) {
-	$current_tab_id = $user_tab;
+$view = Alg_WC_Wish_List_Query_Vars::get_view();
+if ( $view['tab_id'] > 0 ) {
+	$current_tab_id = $view['tab_id'];
 }
 ?>
 
-<div data-wtab_id="<?php echo esc_attr( $current_tab_id ); ?>" data-item_id="<?php echo absint( get_the_ID() ); ?>" data-action="<?php echo esc_attr( $params['btn_data_action'] ); ?>" class="<?php echo esc_attr( $params['btn_class'] ); ?>">
+<div role="button" tabindex="0" aria-label="<?php /* translators: %s: product name */ echo esc_attr( sprintf( __( 'Remove %s', 'wish-list-for-woocommerce' ), wp_strip_all_tags( get_the_title() ) ) ); ?>" data-wtab_id="<?php echo esc_attr( $current_tab_id ); ?>" data-item_id="<?php echo absint( get_the_ID() ); ?>" data-action="<?php echo esc_attr( $params['btn_data_action'] ); ?>" class="<?php echo esc_attr( $params['btn_class'] ); ?>">
 	<div class="alg-wc-wl-view-state alg-wc-wl-view-state-add">
 		<i class="<?php echo esc_attr( $params['remove_btn_icon_class'] ); ?>" aria-hidden="true"></i>
 	</div>

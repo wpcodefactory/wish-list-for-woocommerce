@@ -60,7 +60,13 @@ var alg_wc_wl_social = {
 			}
 
 			jQuery( options_elem_selector ).slideToggle();
-		} )
+		} );
+		jQuery( 'body' ).on( 'keydown', selector, function ( e ) {
+			if ( 'Enter' === e.key || ' ' === e.key ) {
+				e.preventDefault();
+				jQuery( this ).trigger( 'click' );
+			}
+		} );
 	},
 
 	handle_send_to_option: function () {

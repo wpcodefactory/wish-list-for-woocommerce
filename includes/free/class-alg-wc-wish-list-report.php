@@ -87,7 +87,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Report' ) ) {
 		/**
 		 * get_users_by_added_product_id.
 		 *
-		 * @version 3.4.5
+		 * @version 4.0.0
 		 * @since   1.9.7
 		 *
 		 * @param   null  $args
@@ -95,19 +95,18 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Report' ) ) {
 		 * @return array
 		 */
 		function get_wish_list_item_users( $args = null ) {
-			$args       = wp_parse_args( $args, array(
+			$args     = wp_parse_args( $args, array(
 				'meta_key'   => '_alg_wc_wl_item',
 				'product_id' => '',
 				'fields'     => 'ID'
 			) );
-			$meta_key   = $args['meta_key'];
-			$product_id = $args['product_id'];
-			$fields     = $args['fields'];
-			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- meta_key/meta_value lookups are required by WP_User_Query for this report feature.
+			$user_ids = Alg_WC_Wish_List_Store::get_users_with_item( $args['product_id'] );
+			if ( empty( $user_ids ) ) {
+				return array();
+			}
 			$user_query = new WP_User_Query( array(
-				'meta_key'   => $meta_key,
-				'meta_value' => $product_id,
-				'fields'     => $fields
+				'include' => $user_ids,
+				'fields'  => $args['fields']
 			) );
 
 			return $user_query->get_results();
@@ -225,12 +224,18 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Report' ) ) {
 
 			global $wpdb;
 			$query->query_fields  .= ', count(um.meta_value) AS wl_total';
+			$total_column          = 'wl_total';
+			if ( Alg_WC_Wish_List_Store::has_named_lists() ) {
+				// The number with the named lists is saved with the customer.
+				$query->query_from .= $wpdb->prepare( " LEFT JOIN $wpdb->usermeta wlt ON $wpdb->users.ID = wlt.user_id AND wlt.meta_key = %s", Alg_WC_Wish_List_Store::TOTAL_USER_META );
+				$total_column       = 'COALESCE( MAX( wlt.meta_value ) + 0, count(um.meta_value) )';
+			}
 			$query->query_from    .= " LEFT JOIN $wpdb->usermeta um ON $wpdb->users.ID = um.user_id and um.meta_key = '_alg_wc_wl_item'";
 			$query->query_where   .= " GROUP BY $wpdb->users.ID";
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only sort param on core admin list table; WP core does not add nonces to column sort links.
 			$order                = isset( $_GET['order'] ) ? strtolower( sanitize_text_field( wp_unslash( $_GET['order'] ) ) ) : 'asc';
 			$order                = in_array( $order, array( 'asc', 'desc' ), true ) ? $order : 'asc';
-			$query->query_orderby = " ORDER BY wl_total $order";
+			$query->query_orderby = " ORDER BY {$total_column} $order";
 		}
 
 		/**
@@ -259,15 +264,20 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Report' ) ) {
 			}
 			global $wpdb;
 
+			// Customers. With named lists the number that is saved with the product is used, as the lists cannot be counted in a query.
+			if ( Alg_WC_Wish_List_Store::has_named_lists() ) {
+				$clauses['join'] .= " LEFT JOIN $wpdb->postmeta as pmr ON pmr.post_id = $wpdb->posts.ID AND pmr.meta_key = '_alg_wc_wl_added_by_registered_users_count'";
+				$new_column      = 'IFNULL(MAX(pmr.meta_value) + 0, 0)';
+			} else {
+				$clauses['join'] .= " LEFT JOIN $wpdb->usermeta as um ON um.meta_key = '_alg_wc_wl_item' AND um.meta_value = $wpdb->posts.ID";
+				$new_column      = 'COUNT(um.meta_value)';
+			}
+
 			// Count unlogged users
 			if ( 'yes' === get_option( Alg_WC_Wish_List_Settings_Admin::OPTION_REPORT_WISHLIST_COL_PRODUCTS_UNLOGGED, 'no' ) ) {
 				$clauses['join'] .= " LEFT JOIN $wpdb->postmeta as pm ON pm.post_id = $wpdb->posts.ID AND pm.meta_key = '_alg_wc_wl_added_by_unregistered_users_count'";
-				$new_column      = 'COUNT(um.meta_value) + IFNULL(pm.meta_value, 0)';
-			} else {
-				$new_column = 'COUNT(um.meta_value)';
+				$new_column      .= ' + IFNULL(pm.meta_value, 0)';
 			}
-
-			$clauses['join']    .= " LEFT JOIN $wpdb->usermeta as um ON um.meta_key = '_alg_wc_wl_item' AND um.meta_value = $wpdb->posts.ID";
 			$clauses['groupby'] = " $wpdb->posts.ID";
 			$clauses['fields']  .= ", {$new_column} AS wl_total";
 
@@ -362,30 +372,23 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Report' ) ) {
 		function admin_users_columns_setup( $val, $column_name, $user_id ) {
 			switch ( $column_name ) {
 				case 'alg_wish_list' :
-					$items = get_user_meta( $user_id, '_alg_wc_wl_item', false );
+					$items = Alg_WC_Wish_List_Store::get_all_items( $user_id );
 					if ( ! empty( $items ) ) {
-						$excluded_items = get_posts( array(
-							'post_type'      => 'product',
+						$items = array_diff( $items, get_posts( array(
+							'post_type'      => array( 'product', 'product_variation' ),
 							'post_status'    => 'trash',
 							'posts_per_page' => - 1,
 							'post__in'       => $items,
 							'fields'         => 'ids'
-						) );
-						if ( is_array( $excluded_items ) && ! empty( $excluded_items ) ) {
-							$items = array_diff( $items, $excluded_items );
-						}
+						) ) );
 					}
-					if ( ! empty( $items ) ) {
-						return count( $items );
-						//return do_shortcode( '[alg_wc_wl_icon link="false" counter="true" amount="' . count( $items ) . '"]' );
-					} else {
-						return '';
-					}
+
+					return ! empty( $items ) ? count( $items ) : '';
 				case 'alg_wish_list_clear_wishlist' :
 					$request    = 'admin-ajax.php?action=alg_wc_wl_clear_wish_list_admin&user_id=' . $user_id;
 					$action_url = admin_url( $request );
 
-					return '<a href="' . wp_nonce_url( $action_url, 'clear_wishlist' ) . '" class="button" value="Clear Wishlist">Clear Wishlist</a>';
+					return '<a href="' . esc_url( wp_nonce_url( $action_url, 'clear_wishlist' ) ) . '" class="button">' . esc_html__( 'Clear Wishlist', 'wish-list-for-woocommerce' ) . '</a>';
 				default:
 			}
 

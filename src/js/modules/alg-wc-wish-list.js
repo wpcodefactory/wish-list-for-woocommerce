@@ -29,6 +29,7 @@ alg_wc_wish_list = {
 	init: function () {
 		var toggle_item_events_str = this.isTouchScreen() ? alg_wc_wl_ajax.toggle_item_events.touchscreen.join( ' ' ) : alg_wc_wl_ajax.toggle_item_events.default.join( ' ' );
 		jQuery( document.body ).on( toggle_item_events_str, alg_wc_wl_toggle_btn.btn_class, this.toggle_wishlist_item );
+		this.setup_keyboard( toggle_item_events_str.split( ' ' )[ 0 ] );
 		this.handle_item_removal_from_wishlist_page();
 		this.setupRemoveAllButton();
 		this.setup_izitoast();
@@ -62,7 +63,7 @@ alg_wc_wish_list = {
 			if ( !this_btn.hasClass( 'loading' ) ) {
 				this_btn.addClass( 'loading' );
 			}
-			jQuery.post( alg_wc_wl.ajaxurl, data ).done( function ( response ) {
+			window.alg_wc_wl_request( data ).done( function ( response ) {
 					let notificationObj = { data: { message: alg_wc_wl.all_removed_text, action: 'removed' } }
 					if ( response.success ) {
 						alg_wc_wish_list.show_notification( notificationObj );
@@ -75,7 +76,6 @@ alg_wc_wish_list = {
 					this_btn.removeClass( 'loading' );
 				}
 			).fail( function () {
-				let notificationObj = { data: { message: alg_wc_wl.error_text, action: 'removed' } }
 				this_btn.removeClass( 'loading' );
 			} );
 		} );
@@ -91,7 +91,10 @@ alg_wc_wish_list = {
 		} );
 		// Removes items from wish list on DOM only
 		jQuery( "body" ).on( 'alg_wc_wl_remove_all', function ( e ) {
-			jQuery( '.alg-wc-wl-toggle-btn,.alg-wc-wl-thumb-btn' ).removeClass( 'remove' ).addClass( 'add' );
+			if ( e.response.success ) {
+				jQuery( '.alg-wc-wl-toggle-btn,.alg-wc-wl-thumb-btn' ).removeClass( 'remove' ).addClass( 'add' );
+				alg_wc_wish_list.update_button_state( jQuery( '.alg-wc-wl-toggle-btn,.alg-wc-wl-thumb-btn' ) );
+			}
 		} );
 		// Auto hide (Removes own button)
 		jQuery( "body" ).on( 'alg_wc_wl_remove_all', function ( e ) {
@@ -114,7 +117,7 @@ alg_wc_wish_list = {
 	},
 
 	removeItemFromDomOnThumbBtnClick: function ( e ) {
-		if ( jQuery( e.target ).hasClass( 'is_wish_list' ) && jQuery( e.target ).hasClass( 'wish_list_wc_template' ) ) {
+		if ( e.response.success && jQuery( e.target ).hasClass( 'is_wish_list' ) && jQuery( e.target ).hasClass( 'wish_list_wc_template' ) ) {
 			var item_removed = jQuery( e.target ).closest( '.product' );
 			item_removed.remove();
 			jQuery( "body" ).trigger( {
@@ -154,12 +157,13 @@ alg_wc_wish_list = {
 	 * The real thing happens through ajax on function toggle_wishlist_item()
 	 */
 	handle_item_removal_from_wishlist_page: function () {
-		jQuery( "body" ).on( 'alg_wc_wl_toggle_wl_item', function ( e ) {
+		jQuery( "body" ).on( 'alg_wc_wl_toggle_wl_item alg_wc_wl_item_moved', function ( e ) {
 			if ( e.response.success ) {
 				if ( jQuery( '.alg-wc-wl-view-table' ).length ) {
-					e.target.parents( 'tr' ).remove();
+					// Only the row of a product in the list. A button elsewhere on the page can be in another table.
+					e.target.closest( '.alg-wc-wl-view-table tbody tr' ).remove();
 				}
-				if ( jQuery( '.alg-wc-wl-view-table tbody tr' ).length == 0 ) {
+				if ( jQuery( '.alg-wc-wl-view-table' ).length && jQuery( '.alg-wc-wl-view-table tbody tr' ).length == 0 ) {
 					jQuery( '.alg-wc-wl-view-table' ).remove();
 					jQuery( '.alg-wc-wl-empty-wishlist' ).show();
 					jQuery( '.alg-wc-wl-social' ).remove();
@@ -190,10 +194,12 @@ alg_wc_wish_list = {
 		var this_btn = jQuery( this );
 		var data = alg_wc_wl_get_toggle_wishlist_item_data( this_btn );
 
-		if ( alg_wc_wl_ajax.allow_unlogged_user_add_remove == 'no' || alg_wc_wl_ajax.is_multiple_wishlist_enabled !== 'yes' || alg_wc_wl_ajax.is_current_page_wishlist == 'yes' || alg_wc_wl_ajax.is_account_page == 'yes' ) {
+		// With named lists the other buttons open a window to choose the lists.
+		var opens_window = alg_wc_wl_ajax.is_multiple_wishlist_enabled === 'yes' && alg_wc_wl_ajax.allow_unlogged_user_add_remove !== 'no' && !this_btn.hasClass( 'alg-wc-wl-remove-item-from-wl' );
+		if ( !opens_window ) {
 			if ( !this_btn.hasClass( 'loading' ) ) {
 				this_btn.addClass( 'loading' );
-				jQuery.post( alg_wc_wl.ajaxurl, data, function ( response ) {
+				window.alg_wc_wl_silent_request( data ).done( function ( response ) {
 					if ( response.success ) {
 						btns_with_same_item_id.removeClass( 'remove add' );
 						if ( response.data.action === 'removed' ) {
@@ -201,6 +207,7 @@ alg_wc_wish_list = {
 						} else if ( response.data.action === 'added' ) {
 							btns_with_same_item_id.addClass( 'remove' );
 						}
+						alg_wc_wish_list.update_button_state( btns_with_same_item_id );
 					}
 					jQuery( "body" ).trigger( {
 						type: "alg_wc_wl_toggle_wl_item",
@@ -210,11 +217,37 @@ alg_wc_wish_list = {
 					} );
 					alg_wc_wish_list.show_notification( response );
 					this_btn.removeClass( 'loading' );
+				} ).fail( function () {
+					this_btn.removeClass( 'loading' );
+					alg_wc_wish_list.show_notification( { data: { message: alg_wc_wl.error_text, action: 'error' } } );
 				} );
 			}
 		}
 
 
+	},
+
+	/**
+	 * Hearts are not real buttons, so the keyboard needs some help.
+	 *
+	 * @param {string} toggle_event Event that adds or removes a product.
+	 */
+	setup_keyboard: function ( toggle_event ) {
+		jQuery( document.body ).on( 'keydown', alg_wc_wl_toggle_btn.btn_class + '[role="button"]', function ( e ) {
+			if ( 'Enter' === e.key || ' ' === e.key ) {
+				e.preventDefault();
+				jQuery( this ).trigger( toggle_event || 'click' );
+			}
+		} );
+	},
+
+	/**
+	 * Tells screen readers if the product is in the wishlist.
+	 */
+	update_button_state: function ( btns ) {
+		btns.filter( '[aria-pressed]' ).each( function () {
+			jQuery( this ).attr( 'aria-pressed', jQuery( this ).hasClass( 'remove' ) ? 'true' : 'false' );
+		} );
 	},
 
 	/**

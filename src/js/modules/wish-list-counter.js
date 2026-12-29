@@ -10,7 +10,7 @@ var alg_wc_wl_counter = {};
 alg_wc_wl_counter = {
 	counter_selector: '.alg-wc-wl-counter',
 	init: function () {
-		jQuery( "body" ).on( 'alg_wc_wl_toggle_wl_item alg_wc_wl_remove_all', function ( e ) {
+		jQuery( "body" ).on( 'alg_wc_wl_toggle_wl_item alg_wc_wl_remove_all alg_wc_wl_lists_saved', function ( e ) {
 			if ( jQuery( alg_wc_wl_counter.counter_selector ).length ) {
 				alg_wc_wl_counter.update_counter();
 			}
@@ -23,12 +23,12 @@ alg_wc_wl_counter = {
 	 */
 	update_counter: function () {
 		if ( jQuery( alg_wc_wl_counter.counter_selector ).length ) {
-			jQuery.post( alg_wc_wl.ajaxurl, {
+			window.alg_wc_wl_silent_request( {
 				action: alg_wc_wl_ajax.ajax_action,
 				security: alg_wc_wl_ajax.nonce,
 				ignore_excluded_items: true
-			}, function ( response ) {
-				if ( response.success ) {
+			} ).done( function ( response ) {
+				if ( response && response.success ) {
 					var wishlist = response.data.wishlist;
 					jQuery( alg_wc_wl_counter.counter_selector ).html( Object.keys( wishlist ).length );
 				}

@@ -92,3 +92,39 @@
 	}
 }
 
+
+
+/* Tools of a list */
+.alg-wc-wl-list-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-bottom: 8px;
+
+	.alg-wc-wl-list-status {
+		margin-right: auto;
+	}
+
+	.alg-wc-wl-rename-form {
+		display: flex;
+		gap: 8px;
+		margin: 0;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+}
+
+.alg-wc-wl-busy {
+	opacity: 0.6;
+	pointer-events: none;
+}
+
+.alg-wc-wl-tablink:focus-visible,
+.alg-wc-wl-btn[role="button"]:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}

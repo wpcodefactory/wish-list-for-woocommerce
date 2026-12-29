@@ -185,19 +185,13 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Add_All_To_Cart' ) ) {
 
 				return $items;
 			}
-			if ( is_user_logged_in() ) {
-				$user_id                   = get_current_user_id();
-				$use_id_from_unlogged_user = false;
-			} else {
-				$user_id                   = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
-				$use_id_from_unlogged_user = true;
-			}
-			$wishlisted_items = Alg_WC_Wish_List::get_wish_list( $user_id, $use_id_from_unlogged_user, true );
-			if ( ! is_array( $wishlisted_items ) ) {
+			$view = Alg_WC_Wish_List_Query_Vars::get_view();
+			if ( empty( $view['owner'] ) || $view['is_private'] ) {
 				return array();
 			}
-			foreach ( $wishlisted_items as $item_id ) {
-				$items[ absint( $item_id ) ] = 1;
+			$metas = Alg_WC_Wish_List_Store::get_metas( $view['owner'], $view['index'] );
+			foreach ( Alg_WC_Wish_List::remove_excluded_items( Alg_WC_Wish_List_Store::get_items( $view['owner'], $view['index'] ) ) as $item_id ) {
+				$items[ $item_id ] = max( 1, absint( $metas[ $item_id ]['quantity'] ?? 1 ) );
 			}
 
 			return $items;

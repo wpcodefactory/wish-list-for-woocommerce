@@ -27,6 +27,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 			add_action( 'update_postmeta', array( $this, 'trigger_wc_product_stock_change' ), 10, 4 );
 			add_action( 'init', array( $this, 'save_stock_alert_infs' ) );
 			add_action( 'alg_wcwl_wc_product_stock_change_instock', array( $this, 'notify_users' ) );
+			add_action( 'alg_wc_wl_guest_moved_to_user', array( $this, 'move_guest_alert_to_user' ), 10, 2 );
+			add_action( 'alg_wc_wl_unsubscribe_stock', array( $this, 'unsubscribe' ) );
 			add_action( Alg_WC_Wish_List_Actions::WISH_LIST_TABLE_AFTER, array(
 				$this,
 				'add_stock_alert_on_template'
@@ -56,7 +58,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 					'product'
 				) ) ||
 				! filter_var( get_option( Alg_WC_Wish_List_Settings_List::OPTION_STOCK_ALERT, true ), FILTER_VALIDATE_BOOLEAN ) ||
-				( ! empty( $stock_settings = get_option( 'woocommerce_alg_wc_wl_stock_settings', '' ) ) && 'yes' !== $stock_settings['enabled'] )
+				( ! empty( $stock_settings = get_option( 'woocommerce_alg_wc_wl_stock_settings', '' ) ) && 'yes' !== ( $stock_settings['enabled'] ?? 'yes' ) )
 			) {
 				return;
 			}
@@ -116,6 +118,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 			} else {
 				$user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id();
 			}
+			if ( empty( $user_id ) ) {
+				return false;
+			}
 
 			$stock_alert_opt[ $user_id ] = array(
 				'is_registered' => is_user_logged_in(),
@@ -149,7 +154,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 		/**
 		 * get_guest_users_to_notify.
 		 *
-		 * @version 2.0.7
+		 * @version 4.0.0
 		 * @since   1.3.2
 		 *
 		 * @param $product_id
@@ -158,35 +163,99 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 		 * @return array
 		 */
 		public function get_guest_users_to_notify( $product_id ) {
-			$stock_alert_opt = get_option( $this->option_stock_alert, array() );
+			$stock_alert_opt = $this->get_alerts();
 			$users           = array();
+			$expired         = array();
+
 			foreach ( $stock_alert_opt as $user_id => $user ) {
+				if ( ! empty( $user['is_registered'] ) ) {
+					continue;
+				}
+				// The list of a guest is deleted after some time. The alert has no use without it.
 				if (
-					$user['is_registered'] ||
-					! filter_var( $user['enable'], FILTER_VALIDATE_BOOLEAN )
+					false === get_transient( Alg_WC_Wish_List_Transients::WISH_LIST . $user_id ) &&
+					false === get_transient( Alg_WC_Wish_List_Transients::WISH_LIST_MULTIPLE_STORE . $user_id )
+				) {
+					$expired[] = $user_id;
+					continue;
+				}
+				if (
+					! filter_var( $user['enable'], FILTER_VALIDATE_BOOLEAN ) ||
+					! in_array( absint( $product_id ), Alg_WC_Wish_List_Store::get_all_items( (string) $user_id ), true )
 				) {
 					continue;
 				}
-
-				$wish_list = Alg_WC_Wish_List::get_wish_list( $user_id, true );
-				if (
-					empty( $wish_list ) ||
-					array_search( $product_id, $wish_list ) === false
-				) {
-					continue;
-				}
-
-				$email   = $user['email'];
-				$users[] = array( 'email' => $email, 'user_id' => $user_id, 'is_registered' => false );
+				$users[] = array( 'email' => $user['email'], 'user_id' => $user_id, 'is_registered' => false );
+			}
+			if ( ! empty( $expired ) ) {
+				update_option( $this->option_stock_alert, array_diff_key( $this->get_alerts(), array_flip( $expired ) ), false );
 			}
 
 			return $users;
 		}
 
 		/**
+		 * Returns the saved alerts, by user ID or guest ID.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @return array
+		 */
+		public function get_alerts() {
+			$alerts = get_option( $this->option_stock_alert, array() );
+
+			return is_array( $alerts ) ? $alerts : array();
+		}
+
+		/**
+		 * Keeps the alert of a guest who logs in or registers.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   string  $guest_id
+		 * @param   int     $user_id
+		 */
+		public function move_guest_alert_to_user( $guest_id, $user_id ) {
+			$alerts = $this->get_alerts();
+			if ( ! isset( $alerts[ $guest_id ] ) ) {
+				return;
+			}
+			if ( ! isset( $alerts[ $user_id ] ) ) {
+				$alerts[ $user_id ] = array_merge( $alerts[ $guest_id ], array( 'is_registered' => true ) );
+			}
+			unset( $alerts[ $guest_id ] );
+			update_option( $this->option_stock_alert, $alerts, false );
+		}
+
+		/**
+		 * Turns the alert off from the link in the email.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   string  $owner
+		 */
+		public function unsubscribe( $owner ) {
+			$owner  = Alg_WC_Wish_List_Store::normalize_owner( $owner );
+			$alerts = $this->get_alerts();
+			$user   = Alg_WC_Wish_List_Store::is_user( $owner ) ? get_userdata( $owner ) : false;
+			if ( ! $user && ! isset( $alerts[ $owner ] ) ) {
+				return;
+			}
+			$alerts[ $owner ] = array_merge(
+				array( 'is_registered' => (bool) $user, 'email' => $user ? $user->user_email : '' ),
+				$alerts[ $owner ] ?? array(),
+				array( 'enable' => false )
+			);
+			update_option( $this->option_stock_alert, $alerts, false );
+		}
+
+		/**
 		 * get_registered_users_to_notify.
 		 *
-		 * @version 3.4.7
+		 * @version 4.0.0
 		 * @since   1.3.2
 		 *
 		 * @param $product_id
@@ -194,37 +263,25 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 		 * @return array
 		 */
 		public function get_registered_users_to_notify( $product_id ) {
-			$stock_alert_opt = get_option( $this->option_stock_alert, array() );
-
-			$users = array();
-			$page  = 1;
-			do {
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- required by WP_User_Query to find users who wishlisted this product.
-				$user_query = new WP_User_Query( array(
-					'fields'     => array( 'ID', 'user_email' ),
-					'number'     => 500,
-					'paged'      => $page,
-					'meta_key'   => Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM,
-					'meta_value' => $product_id,
+			$stock_alert_opt = $this->get_alerts();
+			$users           = array();
+			foreach ( array_chunk( Alg_WC_Wish_List_Store::get_users_with_item( $product_id ), 500 ) as $user_ids ) {
+				$found = get_users( array(
+					'include' => $user_ids,
+					'fields'  => array( 'ID', 'user_email' ),
 				) );
-
-				if ( ! empty( $user_query->results ) ) {
-					foreach ( $user_query->results as $user ) {
-						$email  = '';
-						$enable = true;
-						if ( array_key_exists( $user->ID, $stock_alert_opt ) ) {
-							$email  = $stock_alert_opt[ $user->ID ]['email'];
-							$enable = $stock_alert_opt[ $user->ID ]['enable'];
-						} else {
-							$email = $user->user_email;
-						}
-						if ( $enable ) {
-							$users[] = array( 'email' => $email, 'user_id' => $user->ID, 'is_registered' => true );
-						}
+				foreach ( $found as $user ) {
+					$email  = $user->user_email;
+					$enable = true;
+					if ( array_key_exists( $user->ID, $stock_alert_opt ) ) {
+						$email  = $stock_alert_opt[ $user->ID ]['email'];
+						$enable = $stock_alert_opt[ $user->ID ]['enable'];
+					}
+					if ( $enable ) {
+						$users[] = array( 'email' => $email, 'user_id' => (int) $user->ID, 'is_registered' => true );
 					}
 				}
-				$page++;
-			} while ( ! empty( $user_query->results ) && 500 === count( $user_query->results ) );
+			}
 
 			return $users;
 		}
@@ -280,13 +337,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Stock_Manager' ) ) {
 		 * @since   1.3.2
 		 */
 		public function add_stock_alert_on_template() {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query var used to identify a shared wishlist view, no data mutation.
-			$user_id_from_query_string = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ) : '';
-			$shared_user               = Alg_WC_Wish_List_Query_Vars::parse_shared_user_id( $user_id_from_query_string );
-			$queried_user_id           = $shared_user['user_id'] ? $shared_user['user_id'] : $shared_user['guest_id'];
-
-			// Doesn't show if queried user id is the user itself
-			if ( $queried_user_id && Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id() != $queried_user_id ) {
+			// The owner's tools are not shown on a shared list.
+			if ( Alg_WC_Wish_List_Query_Vars::is_shared_view() ) {
 				return;
 			}
 

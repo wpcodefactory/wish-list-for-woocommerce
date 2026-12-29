@@ -209,8 +209,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Settings_Admin' ) ) :
 				array(
 					'type'              => 'text',
 					'title'             => __( 'CSV file', 'wish-list-for-woocommerce' ),
-					/* translators: %s: media library URL */
-					'desc'              => sprintf( __( 'The CSV file can be uploaded to the <a href="%s">media page</a> and its URL can be pasted here.', 'wish-list-for-woocommerce' ), admin_url( 'upload.php' ) ),
+					'desc'              => __( 'You can upload a file on the import page. Only fill this in to use a file that is already on your server.', 'wish-list-for-woocommerce' ),
 					'id'                => 'alg_wc_wl_csv_import_file',
 					'default'           => '',
 					'custom_attributes' => apply_filters( 'alg_wc_wishlist_settings', array( 'disabled' => 'disabled' ) ),

@@ -190,19 +190,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Shortcodes' ) ) {
 			$ignore_excluded_items = filter_var( $atts['ignore_excluded_items'], FILTER_VALIDATE_BOOLEAN );
 			$template              = html_entity_decode( $atts['template'] );
 			if ( empty( $atts['amount'] ) ) {
-				$user_id_from_query_string = get_query_var( Alg_WC_Wish_List_Query_Vars::USER, null );
-				$user_id                   = ! empty( $user_id_from_query_string ) ? Alg_WC_Wish_List_Query_Vars::crypt_user( $user_id_from_query_string, 'd' ) : null;
-				$use_id_from_unlogged_user = filter_var( get_query_var( Alg_WC_Wish_List_Query_Vars::USER_UNLOGGED, false ), FILTER_VALIDATE_BOOLEAN );
-				if ( is_user_logged_in() && $user_id == null ) {
-					$user    = wp_get_current_user();
-					$user_id = $user->ID;
-				}
-
-				if ( ! $user_id ) {
-					$user_id                   = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id();
-					$use_id_from_unlogged_user = true;
-				}
-
+				$view                      = Alg_WC_Wish_List_Query_Vars::get_view();
+				$user_id                   = $view['is_private'] ? '' : $view['owner'];
+				$use_id_from_unlogged_user = ! Alg_WC_Wish_List_Store::is_user( $user_id );
 				if ( $user_id ) {
 					$wishlisted_items          = Alg_WC_Wish_List::get_wish_list( $user_id, $use_id_from_unlogged_user, $ignore_excluded_items );
 					$wishlisted_items          = is_array( $wishlisted_items ) ? $wishlisted_items : array();
@@ -242,66 +232,32 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Shortcodes' ) ) {
 				'ignore_excluded_items' => 'true'
 			), $atts, self::SHORTCODE_WISH_LIST );
 
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query vars used to identify a shared wishlist view, no data is mutated.
-			$user_id_from_query_string = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ) : '';
-			$user_id                   = ! empty( $user_id_from_query_string ) ?
-				Alg_WC_Wish_List_Query_Vars::crypt_user( $user_id_from_query_string, 'd' ) :
-				null;
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query var used to resolve shared wishlist context.
-			$uunlogged_from_request    = isset( $_REQUEST['alg_wc_wl_uunlogged'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['alg_wc_wl_uunlogged'] ) ) : '';
-			$user_id = empty( $user_id ) && ! empty( $uunlogged_from_request ) ?
-				$user_id_from_query_string :
-				(int) $user_id;
-
+			$view                      = Alg_WC_Wish_List_Query_Vars::get_view();
+			$user_id_from_query_string = $view['code'];
+			$user_id                   = $view['owner'];
+			$current_tab_id            = $view['tab_id'];
 			// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only query vars used to render wishlist output, no data is mutated.
-			$user_tab                  = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ) : '';
 			$current_page_id           = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::CURRENT_PAGE_ID ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::CURRENT_PAGE_ID ] ) ) : '';
-			$can_remove_items          = $user_id && Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id() != $user_id ? false : true;
+			$can_remove_items          = '' === $view['code'] || $view['is_own'];
 			$show_stock                = filter_var( get_option( Alg_WC_Wish_List_Settings_List::OPTION_STOCK, 'no' ), FILTER_VALIDATE_BOOLEAN );
 			$show_price                = filter_var( get_option( Alg_WC_Wish_List_Settings_List::OPTION_PRICE, 'yes' ), FILTER_VALIDATE_BOOLEAN );
-			$use_id_from_unlogged_user = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_UNLOGGED ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_UNLOGGED ] ) ) : false;
 			// phpcs:enable WordPress.Security.NonceVerification.Recommended
-			$use_id_from_unlogged_user = empty( $use_id_from_unlogged_user ) ? false : filter_var( $use_id_from_unlogged_user, FILTER_VALIDATE_BOOLEAN );
 			$show_add_to_cart_btn      = filter_var( get_option( Alg_WC_Wish_List_Settings_List::OPTION_ADD_TO_CART_BUTTON, 'yes' ), FILTER_VALIDATE_BOOLEAN );
 			$is_email                  = filter_var( $atts['is_email'], FILTER_VALIDATE_BOOLEAN );
 			$ignore_excluded_items     = filter_var( $atts['ignore_excluded_items'], FILTER_VALIDATE_BOOLEAN );
 
-			if ( is_user_logged_in() && $user_id == null ) {
-				$user    = wp_get_current_user();
-				$user_id = $user->ID;
+			if ( ! $user_id && '' === $view['code'] ) {
+				$user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
 			}
+			$use_id_from_unlogged_user = ! Alg_WC_Wish_List_Store::is_user( $user_id );
 
-			if ( ! $user_id ) {
-				$user_id                   = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
-				$use_id_from_unlogged_user = true;
-			}
-
-			$current_tab_id = '';
-
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-			$wtab_get = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
-			if ( $wtab_get > 0 ) {
-				$current_tab_id = $wtab_get;
-			}
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only shared-tab identifiers used only for rendering.
-			if ( isset( $_GET['alg_wc_wl_user'] ) && isset( $_GET['stab'] ) ) {
-				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only shared-tab identifier used only for rendering.
-				$stab = sanitize_text_field( wp_unslash( $_GET['stab'] ) );
-				$current_tab_id = Alg_WC_Wish_List_Query_Vars::crypt_user( $stab, 'd' );
-				$current_tab_id = absint( $current_tab_id );
-			}
-
-			if ( empty( $current_tab_id ) && $user_tab ) {
-				$current_tab_id = $user_tab;
-			}
-
-			if ( $current_tab_id > 0 ) {
-				$wishlisted_items = Alg_WC_Wish_List::get_multiple_wishlist_items( $user_id, $use_id_from_unlogged_user, $ignore_excluded_items );
+			if ( ! $user_id || $view['is_private'] ) {
+				$wishlisted_items = array();
+			} elseif ( $current_tab_id > 0 ) {
+				$wishlisted_items = Alg_WC_Wish_List::get_multiple_wishlist_items( $user_id, $use_id_from_unlogged_user, $ignore_excluded_items, $current_tab_id );
 			} else {
 				$wishlisted_items = Alg_WC_Wish_List::get_wish_list( $user_id, $use_id_from_unlogged_user, $ignore_excluded_items );
 			}
-
-			$wishlisted_items = $user_id ? $wishlisted_items : '';
 
 			if ( is_array( $wishlisted_items ) && count( $wishlisted_items ) > 0 ) {
 				$query_args = array(
@@ -334,7 +290,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Shortcodes' ) ) {
 				'show_price'                => $show_price,
 				'is_email'                  => $is_email,
 				'current_page_id'           => $current_page_id,
-				'user_id_from_query_string' => $user_id_from_query_string
+				'user_id_from_query_string' => $user_id_from_query_string,
+				'view'                      => $view,
 			);
 
 			return alg_wc_wl_locate_template( 'wish-list.php', $params );

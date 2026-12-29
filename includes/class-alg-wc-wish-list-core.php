@@ -16,12 +16,21 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 	final class Alg_WC_Wish_List_Core {
 
 		/**
+		 * If a part of the wishlist was found on the page.
+		 *
+		 * @since 4.0.0
+		 *
+		 * @var bool
+		 */
+		protected $has_wishlist_content = false;
+
+		/**
 		 * Plugin version.
 		 *
 		 * @since 1.0.0
 		 * @var   string
 		 */
-		public $version = '3.6.1';
+		public $version = '4.0.0';
 
 		/**
 		 * @since 1.0.0
@@ -174,6 +183,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 				// Scripts.
 				add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_scripts' ) );
 
+				add_filter( 'alg_wc_wl_locate_template', array( $this, 'load_assets_for_template' ), 20, 3 );
+				add_filter( 'do_shortcode_tag', array( $this, 'load_assets_for_shortcode' ), 10, 2 );
+
 				// Handle custom style.
 				add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_frontend_custom_style' ), 20 );
 				add_filter( 'alg_wc_wl_locate_template_params', array( $this, 'handle_button_style_params' ), 10, 3 );
@@ -212,6 +224,14 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 				// Change template path.
 				add_filter( 'woocommerce_locate_template', array( $this, 'woocommerce_locate_template' ), 10, 3 );
 				add_filter( 'woocommerce_locate_core_template', array( $this, 'woocommerce_locate_template' ), 10, 3 );
+
+				// Lists.
+				Alg_WC_Wish_List_Store::init();
+				Alg_WC_Wish_List_Recount::init();
+				Alg_WC_Wish_List_Unsubscribe::init();
+				Alg_WC_Wish_List_Privacy::init();
+				$manage_lists = new Alg_WC_Wish_List_Manage_Lists();
+				$manage_lists->init();
 
 				// Initializes background process class.
 				$this->initialize_bkg_process_class();
@@ -687,6 +707,11 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 			// clear wishlist
 			$action = Alg_WC_Wish_List_Ajax::ACTION_GET_CLEAR_WISHLIST_ADMIN;
 			add_action( "wp_ajax_{$action}", array( Alg_WC_Wish_List_Ajax::get_class_name(), 'admin_clear_wishlist' ) );
+
+			// New security codes for cached pages.
+			$action = Alg_WC_Wish_List_Ajax::ACTION_REFRESH_NONCE;
+			add_action( "wp_ajax_nopriv_{$action}", array( Alg_WC_Wish_List_Ajax::get_class_name(), 'refresh_nonce' ) );
+			add_action( "wp_ajax_{$action}", array( Alg_WC_Wish_List_Ajax::get_class_name(), 'refresh_nonce' ) );
 
 		}
 
@@ -1186,7 +1211,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 			new Alg_WC_Wish_List_Settings_Buttons();
 
 			new Alg_WC_Wish_List_Settings_List();
+			new Alg_WC_Wish_List_Settings_Registry();
 			new Alg_WC_Wish_List_Settings_Shortcodes();
+			new Alg_WC_Wish_List_Settings_Emails();
 			new Alg_WC_Wish_List_Settings_Notification();
 
 			new Alg_WC_Wish_List_Settings_Style();
@@ -1271,19 +1298,20 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 		 * @since   1.0.0
 		 */
 		public function handle_social() {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query var used to identify a shared wishlist view, no data mutation.
-			$user_id_from_query_string = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ) : '';
-			$shared_user               = Alg_WC_Wish_List_Query_Vars::parse_shared_user_id( $user_id_from_query_string );
-			$queried_user_id           = $shared_user['user_id'] ? $shared_user['user_id'] : $shared_user['guest_id'];
-
-			// Doesn't show if queried user id is the user itself
-			if ( $queried_user_id && Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id() != $queried_user_id ) {
+			// The owner's tools are not shown on a shared list.
+			if ( Alg_WC_Wish_List_Query_Vars::is_shared_view() ) {
 				return;
 			}
 
 			// Check if user enabled social networks on admin
 			$social_is_active = filter_var( get_option( Alg_WC_Wish_List_Settings_Social::OPTION_ENABLE, 'yes' ), FILTER_VALIDATE_BOOLEAN );
 			if ( ! $social_is_active ) {
+				return;
+			}
+
+			// Nobody can open a private list, so there is nothing to share.
+			$view = Alg_WC_Wish_List_Query_Vars::get_view();
+			if ( Alg_WC_Wish_List_Store::is_private( $view['owner'], $view['index'] ) ) {
 				return;
 			}
 
@@ -1308,10 +1336,12 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 				}
 
 				// Get current url with user id
-				$url = add_query_arg( array_filter( array(
+				$wtab = $view['tab_id'];
+				$url  = add_query_arg( array_filter( array(
 					'p'                                        => Alg_WC_Wish_List_Page::get_wish_list_page_id(),
-					Alg_WC_Wish_List_Query_Vars::USER          => is_user_logged_in() ? Alg_WC_Wish_List_Query_Vars::crypt_user( get_current_user_id() ) : Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id(),
+					Alg_WC_Wish_List_Query_Vars::USER          => Alg_WC_Wish_List_Query_Vars::get_share_code( Alg_WC_Wish_List_Store::current_owner() ),
 					Alg_WC_Wish_List_Query_Vars::USER_UNLOGGED => is_user_logged_in() ? 0 : 1,
+					'stab'                                     => $wtab > 0 ? Alg_WC_Wish_List_Query_Vars::crypt_user( $wtab ) : 0,
 				) ), $link );
 
 				// Title that will be passed on share links
@@ -1388,7 +1418,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 			} else {
 				// Smart mode (default): only when wishlist content can be rendered.
 				// The front page commonly displays product grids or a header icon, so it is always included.
-				if ( is_front_page() || is_woocommerce() || is_cart() || is_checkout() || is_account_page() ) {
+				if ( $this->has_wishlist_content || is_front_page() || is_woocommerce() || is_cart() || is_checkout() || is_account_page() ) {
 					$should_enqueue = true;
 				}
 
@@ -1405,6 +1435,10 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 							Alg_WC_Wish_List_Shortcodes::SHORTCODE_WISH_LIST_COUNT,
 							Alg_WC_Wish_List_Shortcodes::SHORTCODE_WISH_LIST_REMOVE_ALL_BTN,
 							Alg_WC_Wish_List_Shortcodes::SHORTCODE_WISH_LIST_ICON,
+							Alg_WC_Wish_List_Shortcodes::SHORTCODE_TOGGLE_ITEM_BTN,
+							Alg_WC_Wish_List_Add_All_To_Cart::SHORTCODE_ADD_ALL_TO_CART_BTN,
+							'alg_wc_wl_toggle_item',
+							'alg_wc_wl_add_to_cart',
 						);
 						foreach ( $shortcodes as $shortcode ) {
 							if ( has_shortcode( $post->post_content, $shortcode ) ) {
@@ -1417,6 +1451,70 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 			}
 
 			return apply_filters( 'alg_wc_wl_should_enqueue_frontend_assets', $should_enqueue );
+		}
+
+		/**
+		 * Loads the assets for a template on a page where they were not expected, such as a page builder.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   string  $file
+		 * @param   array   $params
+		 * @param   string  $path
+		 *
+		 * @return string
+		 */
+		public function load_assets_for_template( $file, $params, $path ) {
+			// The window with the lists is on every page. It is not a reason to load the assets.
+			if ( ! in_array( $path, array( 'alg_wc_wishlistmodal.php', 'email-template.php' ), true ) ) {
+				$this->load_late_assets();
+			}
+
+			return $file;
+		}
+
+		/**
+		 * Loads the assets for a wishlist shortcode in a widget, a block or a page builder.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   string  $output
+		 * @param   string  $tag
+		 *
+		 * @return string
+		 */
+		public function load_assets_for_shortcode( $output, $tag ) {
+			if ( 0 === strpos( (string) $tag, 'alg_wc_wl' ) ) {
+				$this->load_late_assets();
+			}
+
+			return $output;
+		}
+
+		/**
+		 * Loads the assets when the wishlist is found on the page. Only with the smart loading.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 */
+		protected function load_late_assets() {
+			if (
+				$this->has_wishlist_content || is_admin() || wp_doing_ajax() || ! did_action( 'template_redirect' ) ||
+				in_array( get_option( Alg_WC_Wish_List_Settings_General::OPTION_FRONTEND_ASSETS_LOADING_MODE, 'smart' ), array( 'all', 'manual' ), true )
+			) {
+				return;
+			}
+			$this->has_wishlist_content = true;
+			if ( ! did_action( 'wp_enqueue_scripts' ) || doing_action( 'wp_enqueue_scripts' ) || wp_script_is( 'alg-wc-wish-list', 'enqueued' ) ) {
+				return;
+			}
+			$this->enqueue_scripts();
+			$this->localize_scripts();
+			$this->enqueue_frontend_custom_style();
+			$this->enqueue_frontend_scripts();
+			do_action( 'alg_wc_wl_late_assets_loaded' );
 		}
 
 		/**
@@ -1678,7 +1776,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 					} );
 				} );
 			</script>
-			<?php if ( 'yes' === get_option( 'alg_wc_wl_multiple_wishlist_enabled', 'no' ) ) {
+			<?php if ( 'yes' === get_option( 'alg_wc_wl_multiple_wishlist_enabled', 'no' ) && wp_script_is( 'alg-wc-wish-list', 'enqueued' ) ) {
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted template HTML rendered by plugin/theme template loader.
 				echo alg_wc_wl_locate_template( 'alg_wc_wishlistmodal.php', array() );
 			}

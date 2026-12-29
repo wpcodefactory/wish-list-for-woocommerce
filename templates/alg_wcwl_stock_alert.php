@@ -11,7 +11,7 @@
 			<?php esc_html_e( 'Receive email when a product becomes available, in case it gets out of stock in the first place', 'wish-list-for-woocommerce' ); ?>
 		</label>
 		<br/>
-		<input type="text" placeholder="E-mail"
+		<input type="text" placeholder="<?php esc_attr_e( 'E-mail', 'wish-list-for-woocommerce' ); ?>" aria-label="<?php esc_attr_e( 'E-mail', 'wish-list-for-woocommerce' ); ?>"
 			   name="alg_wcwl_user_stock_alert_email" id="alg_wcwl_user_stock_alert_email" value="<?php echo esc_attr( $stock_alert_email ) ?>"/>
 		<input type="submit" value="<?php esc_attr_e( 'Save', 'wish-list-for-woocommerce' ); ?>"/>
 	</form>

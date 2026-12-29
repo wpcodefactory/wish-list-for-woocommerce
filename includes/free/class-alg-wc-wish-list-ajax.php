@@ -2,7 +2,7 @@
 /**
  * Wishlist for WooCommerce - Ajax.
  *
- * @version 3.6.0
+ * @version 4.0.0
  * @since   1.0.0
  * @author  WPFactory
  */
@@ -22,6 +22,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		const ACTION_DELETE_MULTIPLE_WISHLIST  = 'alg_wc_wl_delete_multiple_wish_list';
 		const ACTION_SAVE_WISHLIST             = 'alg_wc_wl_save_to_multiple_wish_list';
 		const ACTION_GET_WISH_LIST_SHORTCODE   = 'alg_wc_wl_get_wish_list_sc';
+		const ACTION_REFRESH_NONCE             = 'alg_wc_wl_refresh_nonce';
 
 
 		/**
@@ -40,7 +41,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 				false === apply_filters( 'alg_wc_wl_can_toggle_unlogged', true )
 			) {
 				$admin_message             = get_option( Alg_WC_Wish_List_Settings_Texts::OPTION_TEXTS_DISALLOW_UNLOGGED, __( 'Please {login} if you want to use the Wishlist', 'wish-list-for-woocommerce' ) );
-				$final_response['message'] = str_replace( '{login}', sprintf( '<a class=\'alg-wc-wl-link\' href="%s">login</a>', wc_get_page_permalink( 'myaccount' ) ), $admin_message );
+				$final_response['message'] = str_replace( '{login}', sprintf( '<a class=\'alg-wc-wl-link\' href="%s">%s</a>', esc_url( wc_get_page_permalink( 'myaccount' ) ), esc_html__( 'login', 'wish-list-for-woocommerce' ) ), $admin_message );
 			}
 
 			return $final_response;
@@ -87,17 +88,21 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 				die();
 			}
 			check_ajax_referer( 'alg_wc_wl', 'security' );
-			if ( isset( $_POST['wtab_id'] ) && $_POST['wtab_id'] > 0 ) {
-				$tab_id   = absint( wp_unslash( $_POST['wtab_id'] ) );
-				$item_id  = absint( wp_unslash( $_POST['alg_wc_wl_item_id'] ) );
-				$response = self::delete_multiple_wishlist_item( $item_id, $tab_id );
-				wp_send_json_success( $response );
+			$tab_id  = isset( $_POST['wtab_id'] ) ? intval( wp_unslash( $_POST['wtab_id'] ) ) : 0;
+			$item_id = absint( wp_unslash( $_POST['alg_wc_wl_item_id'] ) );
+			$owner   = Alg_WC_Wish_List_Store::current_owner();
+			// The remove button of a list takes the product out of that list only, and never adds it again.
+			// The default list has the tab ID -99.
+			$from_list = $tab_id > 0 || ( - 99 === $tab_id && ( Alg_WC_Wish_List_Store::has_named_lists() || ! in_array( $item_id, Alg_WC_Wish_List_Store::get_items( $owner ), true ) ) );
+			if ( $from_list ) {
+				self::stop_if_not_allowed();
+				wp_send_json_success( self::delete_multiple_wishlist_item( $item_id, max( 0, $tab_id ) ) );
 			} else {
 				$response = Alg_WC_Wish_List::toggle_wish_list_item( array(
 					'item_id' => intval( sanitize_text_field( wp_unslash( $_POST['alg_wc_wl_item_id'] ) ) ),
 				) );
 				$response = apply_filters( 'alg_wc_wl_toggle_item_ajax_response', $response );
-				if ( $response['ok'] ) {
+				if ( ! empty( $response['ok'] ) ) {
 					wp_send_json_success( $response );
 				} else {
 					wp_send_json_error( $response );
@@ -113,9 +118,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		 */
 		public static function get_wish_list() {
 			check_ajax_referer( 'alg_wc_wl', 'security' );
-			$args                      = wp_parse_args( wp_unslash( $_POST ), array(
-				'ignore_excluded_items' => false,
-			) );
+			$args                      = array( 'ignore_excluded_items' => ! empty( $_POST['ignore_excluded_items'] ) && 'false' !== $_POST['ignore_excluded_items'] );
 			$use_id_from_unlogged_user = false;
 			if ( is_user_logged_in() ) {
 				$user    = wp_get_current_user();
@@ -172,8 +175,12 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 				'allow_unlogged_user_add_remove'  => ( 'no' == get_option( Alg_WC_Wish_List_Settings_Buttons::OPTION_ALLOW_UNLOGGED_USERS, 'yes' ) && ! is_user_logged_in() ) ? 'no' : 'yes',
 				'is_account_page'                 => is_account_page() ? 'yes' : 'no',
 				'action_save_wishlist'            => self::ACTION_SAVE_WISHLIST,
+				'action_refresh_nonce'            => self::ACTION_REFRESH_NONCE,
 				'ajax_action'                     => self::ACTION_GET_WISH_LIST,
 				'nonce'                           => wp_create_nonce( 'alg_wc_wl' ),
+				'texts'                           => array(
+					'delete_list' => __( 'Delete this list and everything in it?', 'wish-list-for-woocommerce' ),
+				),
 				'toggle_item_events'              => apply_filters( 'alg_wc_wl_toggle_item_events', array(
 					'default'     => $default_toggle_events,
 					'touchscreen' => $mobile_toggle_events
@@ -253,7 +260,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 			if ( ! $work_with_cache ) {
 				return;
 			}
-			$post_data = "action:alg_wc_wl_get_wl_shortcode.ajax_action,alg_wc_wl_uunlogged:unlogged_param,alg_wc_wl_user:alg_wc_wl_user,alg_wc_wl_user_tab:alg_wc_wl_user_tab,alg_wc_wl_current_page_id:alg_wc_wl_current_page_id,security: alg_wc_wl_ajax.nonce";
+			$post_data = "action:alg_wc_wl_get_wl_shortcode.ajax_action,alg_wc_wl_uunlogged:unlogged_param,alg_wc_wl_user:alg_wc_wl_user,alg_wc_wl_user_tab:alg_wc_wl_user_tab,stab:new URLSearchParams(window.location.search).get('stab'),alg_wc_wl_current_page_id:alg_wc_wl_current_page_id,security: alg_wc_wl_ajax.nonce";
 			$post_data = apply_filters( 'alg_wc_wl_wishlist_sc_ajax_post_data', $post_data );
 			$script = "
 			jQuery(document).ready(function($){
@@ -265,8 +272,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 				var wl_table_selector = '.alg-wc-wl-view-table-container';
 				var wl_table_container = $(wl_table_selector);
 				if(wl_table_container.length){					
-					$.post(alg_wc_wl.ajaxurl, {{$post_data}}, function (response) {
-						if (response.success) {
+					alg_wc_wl_silent_request({{$post_data}}).done(function (response) {
+						if (response && response.success) {
 							$(wl_table_selector).replaceWith($(response.data.shortcode));
 							$(wl_table_selector).removeClass('ajax-loading');
 							$('body').trigger({
@@ -274,6 +281,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 								obj: response
 							});
 						}
+					}).fail(function () {
+						$(wl_table_selector).removeClass('ajax-loading');
 					});
 				}
 			});
@@ -304,8 +313,10 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 					}
 				},
 				call_ajax:function(){
-					jQuery.post(alg_wc_wl.ajaxurl, {action:alg_wc_wl_ajax.ajax_action, security: alg_wc_wl_ajax.nonce}, function (response) {
-						if (response.success) {							
+					alg_wc_wl_silent_request({action:alg_wc_wl_ajax.ajax_action, security: alg_wc_wl_ajax.nonce}).fail(function () {
+						jQuery( '.alg-wc-wl-btn' ).removeClass('ajax-loading');
+					}).done(function (response) {
+						if (response && response.success) {							
 							var wishlist = response.data.wishlist;							
 							wishlist = Object.values(wishlist).map(function(item){
 								return parseFloat(item);
@@ -335,43 +346,71 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		/**
 		 * Ajax method for save new wishlist.
 		 *
-		 * @version 3.4.5
+		 * @version 4.0.0
 		 * @since   2.0.5
 		 */
 		public static function save_to_multiple_wishlist() {
-		check_ajax_referer( 'alg_wc_wl', 'security' );
-			$posted = wp_unslash( $_POST );
-			$args   = wp_parse_args( $posted, array(
-				'ignore_excluded_items' => false,
-				'value'                 => '',
+			check_ajax_referer( 'alg_wc_wl', 'security' );
+			self::stop_if_not_allowed();
+			$owner = Alg_WC_Wish_List_Store::current_owner( true );
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cleaned in Alg_WC_Wish_List_Store::clean_name().
+			$index = Alg_WC_Wish_List_Store::create_list( $owner, isset( $_POST['value'] ) ? wp_unslash( $_POST['value'] ) : '' );
+			self::stop_on_error( $index );
+			wp_send_json_success( array(
+				'wishlist_list' => Alg_WC_Wish_List_Store::get_names( $owner ),
+				'index'         => $index,
 			) );
+		}
 
-			if ( is_user_logged_in() ) {
-				$user    = wp_get_current_user();
-				$user_id = $user->ID;
-			} else {
-				$user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
+		/**
+		 * Stops the request when the visitor may not change a wishlist.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 */
+		public static function stop_if_not_allowed() {
+			if ( ! Alg_WC_Wish_List_Store::current_visitor_can_edit() ) {
+				wp_send_json_error( self::handle_unlogged_users_response( array(
+					'ok'      => false,
+					'message' => '',
+					'action'  => 'cant_toggle_unlogged',
+					'icon'    => 'fas fa-exclamation-circle',
+				) ) );
 			}
+		}
 
-			$transient = Alg_WC_Wish_List_Transients::WISH_LIST_MULTIPLE;
-
-			$value = sanitize_text_field( $args['value'] );
-
-			$wishlist_list = Alg_WC_Wish_List::get_multiple_wishlists( $user_id );
-			if ( ! $wishlist_list ) {
-				$wishlist_list = array();
+		/**
+		 * Stops the request with the message of an error.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   mixed  $result
+		 */
+		public static function stop_on_error( $result ) {
+			if ( is_wp_error( $result ) ) {
+				wp_send_json_error( array(
+					'ok'      => false,
+					'message' => esc_html( $result->get_error_message() ),
+					'action'  => 'error',
+					'icon'    => false,
+				) );
 			}
-			array_push( $wishlist_list, $value );
+		}
 
-			if ( is_int( $user_id ) && $user_id > 0 ) {
-				update_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE_NAME, $wishlist_list );
-			} else {
-				Alg_WC_Wish_List_Unlogged_User::save_guest_wishlist( "{$transient}{$user_id}", $user_id, $wishlist_list );
-			}
-
-			$response = array( 'wishlist_list' => ! is_array( $wishlist_list ) ? array() : $wishlist_list );
-
-			wp_send_json_success( $response );
+		/**
+		 * Returns new security codes. A page from a cache can hold codes that are too old.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 */
+		public static function refresh_nonce() {
+			nocache_headers();
+			wp_send_json_success( apply_filters( 'alg_wc_wl_refreshed_nonces', array(
+				'main' => wp_create_nonce( 'alg_wc_wl' ),
+				'note' => wp_create_nonce( 'alg-wc-wl-security-save-note' ),
+				'qty'  => wp_create_nonce( 'alg-wc-wl-security-save-qty' ),
+			) ) );
 		}
 
 		/**
@@ -381,36 +420,13 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function delete_multiple_wishlist_item( $item_id, $tab_id ) {
-			$index = $tab_id - 1;
-
-			if ( is_user_logged_in() ) {
-				$user    = wp_get_current_user();
-				$user_id = $user->ID;
-			} else {
-				$user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
+			$owner   = Alg_WC_Wish_List_Store::current_owner( true );
+			$removed = Alg_WC_Wish_List_Store::remove_item( $owner, $item_id, Alg_WC_Wish_List_Store::tab_to_index( $tab_id ) );
+			if ( $removed ) {
+				do_action( 'alg_wc_wl_item_removed', $item_id, ! Alg_WC_Wish_List_Store::is_user( $owner ), $owner );
 			}
-
-			$wishlist_list_items = Alg_WC_Wish_List::get_multiple_wishlists_with_all_item( $user_id );
-
-			if ( isset( $wishlist_list_items[ $index ] ) ) {
-
-				if ( ( $key = array_search( $item_id, $wishlist_list_items[ $index ] ) ) !== false ) {
-					unset( $wishlist_list_items[ $index ][ $key ] );
-				}
-			}
-
-			if ( is_int( $user_id ) && $user_id > 0 ) {
-
-				// remove only multiple wishlist items
-				update_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE, $wishlist_list_items );
-			} else {
-
-				$transient = Alg_WC_Wish_List_Transients::WISH_LIST_MULTIPLE_STORE;
-				Alg_WC_Wish_List_Unlogged_User::save_guest_wishlist( "{$transient}{$user_id}", $user_id, $wishlist_list_items );
-
-			}
-
-			$product = wc_get_product( $item_id );
+			$product      = wc_get_product( $item_id );
+			$product_name = $product ? $product->get_name() : __( 'The product', 'wish-list-for-woocommerce' );
 
 			$params = apply_filters( 'alg_wc_wl_toggle_item_texts', array(
 				/* translators: %s: product title */
@@ -427,13 +443,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 			$wish_list_page_id         = Alg_WC_Wish_List_Page::get_wish_list_page_id();
 			$wish_list_permalink       = get_permalink( $wish_list_page_id );
 			$see_your_wishlist_message = $params['see_wish_list'];
-			$added_message             = sprintf(
-				$params['added'],
-				'<b>' . $product->get_name() . '</b>'
-			);
 			$removed_message           = sprintf(
 				$params['removed'],
-				'<b>' . $product->get_name() . '</b>'
+				'<b>' . $product_name . '</b>'
 			);
 
 			$action = 'removed'; // 'added' | 'removed' | error | cant_toggle_unlogged
@@ -457,7 +469,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function delete_multiple_wishlist() {
-		check_ajax_referer( 'alg_wc_wl', 'security' );
+			check_ajax_referer( 'alg_wc_wl', 'security' );
+			self::stop_if_not_allowed();
 			$posted = wp_unslash( $_POST );
 			$args = wp_parse_args( $posted, array(
 				'ignore_excluded_items' => false,
@@ -466,44 +479,11 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 			) );
 
 			$wishlist_tab_id  = absint( $args['wishlist_tab_id'] );
-			$wishlist_page_id = absint( $args['wishlist_page_id'] );
+			// The address of the My Account tab, empty on the wishlist page.
+			$wishlist_page_id = is_string( $args['wishlist_page_id'] ) ? sanitize_title( $args['wishlist_page_id'] ) : '';
 
 			if ( $wishlist_tab_id > 0 ) {
-				$index = $wishlist_tab_id - 1;
-				if ( is_user_logged_in() ) {
-					$user    = wp_get_current_user();
-					$user_id = $user->ID;
-				} else {
-					$user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
-				}
-
-				$wishlist_list       = Alg_WC_Wish_List::get_multiple_wishlists( $user_id );
-				$wishlist_list_items = Alg_WC_Wish_List::get_multiple_wishlists_with_all_item( $user_id );
-
-				if ( isset( $wishlist_list[ $index ] ) ) {
-					unset( $wishlist_list[ $index ] );
-				}
-				if ( isset( $wishlist_list_items[ $index ] ) ) {
-					unset( $wishlist_list_items[ $index ] );
-				}
-
-				if ( is_int( $user_id ) && $user_id > 0 ) {
-
-					// save only multiple wishlist name
-					update_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE_NAME, $wishlist_list );
-
-					// save only multiple wishlist items
-					update_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE, $wishlist_list_items );
-
-				} else {
-
-					$transient = Alg_WC_Wish_List_Transients::WISH_LIST_MULTIPLE;
-					Alg_WC_Wish_List_Unlogged_User::save_guest_wishlist( "{$transient}{$user_id}", $user_id, $wishlist_list );
-
-					$transient = Alg_WC_Wish_List_Transients::WISH_LIST_MULTIPLE_STORE;
-					Alg_WC_Wish_List_Unlogged_User::save_guest_wishlist( "{$transient}{$user_id}", $user_id, $wishlist_list_items );
-				}
-
+				Alg_WC_Wish_List_Store::delete_list( Alg_WC_Wish_List_Store::current_owner( true ), $wishlist_tab_id - 1 );
 			}
 
 			$wish_list_page_id   = Alg_WC_Wish_List_Page::get_wish_list_page_id();
@@ -535,7 +515,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function save_multiple_wishlist() {
-		check_ajax_referer( 'alg_wc_wl', 'security' );
+			check_ajax_referer( 'alg_wc_wl', 'security' );
+			self::stop_if_not_allowed();
 			$posted = wp_unslash( $_POST );
 			$args   = wp_parse_args( $posted, array(
 				'ignore_excluded_items' => false,
@@ -550,82 +531,22 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 			}
 
 			$item_id = absint( $args['item_id'] );
-
-			if ( is_user_logged_in() ) {
-				$user                      = wp_get_current_user();
-				$user_id                   = $user->ID;
-				$use_id_from_unlogged_user = false;
-				$res                       = Alg_WC_Wish_List_Item::remove_item_from_wish_list( $item_id, $user_id );
-			} else {
-				$user_id                   = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
-				$use_id_from_unlogged_user = $user_id ? true : false;
-				$res                       = Alg_WC_Wish_List_Item::remove_item_from_wish_list( $item_id, $user_id, $use_id_from_unlogged_user );
-
+			// Only products can be saved, but one that was deleted can still be taken out.
+			if ( ! empty( $value ) && ! wc_get_product( $item_id ) ) {
+				self::stop_on_error( new WP_Error( 'no_product', apply_filters( 'alg_wc_wl_error_text', __( 'Sorry, Some error occurred. Please, try again later.', 'wish-list-for-woocommerce' ) ) ) );
+			}
+			$owner                     = Alg_WC_Wish_List_Store::current_owner( true );
+			$user_id                   = $owner;
+			$use_id_from_unlogged_user = ! Alg_WC_Wish_List_Store::is_user( $owner );
+			$was_in_a_list             = Alg_WC_Wish_List_Item::is_item_in_wish_list( $item_id, $user_id, $use_id_from_unlogged_user );
+			$value                     = array_map( 'intval', $value );
+			Alg_WC_Wish_List_Store::set_item_lists( $owner, $item_id, in_array( - 99, $value, true ), array_values( array_filter( $value, function ( $index ) {
+				return $index >= 0;
+			} ) ) );
+			if ( $was_in_a_list && ! Alg_WC_Wish_List_Item::is_item_in_wish_list( $item_id, $user_id, $use_id_from_unlogged_user ) ) {
+				do_action( 'alg_wc_wl_item_removed', $item_id, $use_id_from_unlogged_user, $user_id );
 			}
 
-			if ( is_array( $value ) && ! empty( $value ) ) {
-				$del_val = - 99;
-				if ( ( $key = array_search( $del_val, $value ) ) !== false ) {
-					unset( $value[ $key ] );
-					$res = Alg_WC_Wish_List_Item::add_item_to_wish_list( $item_id, $user_id, $use_id_from_unlogged_user );
-				}
-			}
-
-			if ( is_int( $user_id ) && $user_id > 0 ) {
-
-				// get only multiple wishlist items
-				$arrange_arr = get_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE, true );
-
-			} else {
-
-				$transient   = Alg_WC_Wish_List_Transients::WISH_LIST_MULTIPLE_STORE;
-				$arrange_arr = get_transient( "{$transient}{$user_id}" );
-
-			}
-
-			if ( ! $arrange_arr ) {
-				$arrange_arr = array();
-			}
-
-			if ( is_array( $arrange_arr ) && ! empty( $arrange_arr ) ) {
-				foreach ( $arrange_arr as $k => $arr ) {
-					if ( is_array( $arr ) ) {
-						if ( ( $key = array_search( $item_id, $arr ) ) !== false ) {
-							unset( $arrange_arr[ $k ][ $key ] );
-						}
-					}
-				}
-			}
-
-			if ( is_array( $value ) && ! empty( $value ) ) {
-				foreach ( $value as $val ) {
-					if ( isset( $arrange_arr[ $val ] ) && is_array( $arrange_arr[ $val ] ) ) {
-
-						if ( ( $key = array_search( $item_id, $arrange_arr[ $val ] ) ) !== false ) {
-							unset( $arrange_arr[ $val ][ $key ] );
-						}
-
-						if ( ! in_array( $item_id, $arrange_arr[ $val ] ) ) {
-							$arrange_arr[ $val ][] = $item_id;
-						}
-					} else {
-						$arrange_arr[ $val ][] = $item_id;
-					}
-				}
-			}
-
-			if ( is_int( $user_id ) && $user_id > 0 ) {
-
-				// save only multiple wishlist items
-				update_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE, $arrange_arr );
-
-			} else {
-
-				Alg_WC_Wish_List_Unlogged_User::save_guest_wishlist( "{$transient}{$user_id}", $user_id, $arrange_arr );
-			}
-
-
-			$product = wc_get_product( $item_id );
 
 			$all_ok = true;
 			$action = 'added'; // 'added' | 'removed' | error | cant_toggle_unlogged
@@ -715,7 +636,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 			}
 
 			$posted_attributes = ( isset( $_POST['attributes'] ) && is_array( $_POST['attributes'] ) )
-				? array_map( 'sanitize_text_field', wp_unslash( $_POST['attributes'] ) )
+				? map_deep( wp_unslash( $_POST['attributes'] ), 'sanitize_text_field' )
 				: array();
 			$variation_id      = isset( $posted_attributes['variation_id'] ) ? absint( $posted_attributes['variation_id'] ) : 0;
 			if ( $variation_id > 0 ) {
@@ -750,7 +671,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function get_multiple_wishlist() {
-		check_ajax_referer( 'alg_wc_wl', 'security' );
+			check_ajax_referer( 'alg_wc_wl', 'security' );
+			self::stop_if_not_allowed();
 			$posted = wp_unslash( $_POST );
 			$args   = wp_parse_args( $posted, array(
 				'ignore_excluded_items' => false,
@@ -867,12 +789,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Ajax' ) ) {
 
 			$user_id = absint( $args['user_id'] );
 			if ( $args['user_id'] > 0 ) {
-				delete_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM );
-				delete_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS );
-				delete_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE );
-				delete_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS_MULTIPLE );
-				delete_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_MULTIPLE_NAME );
-				delete_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS_MULTIPLE_NAME );
+				Alg_WC_Wish_List_Store::delete_all( $user_id );
 			}
 			$ref_url = add_query_arg( 'cleared', '1', wp_get_referer() );
 			wp_safe_redirect( $ref_url );

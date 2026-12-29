@@ -44,7 +44,7 @@ $share_email_admin_txt   = isset( $params['email']['share_email_admin_txt'] ) ? 
 		<?php // Twitter ?>
 		<?php if ( $params['twitter']['active'] ): ?>
 			<li class="alg-wc-wl-social-li">
-				<a target="_blank" class="facebook" href="<?php echo esc_url( $params['twitter']['url'] ); ?>"
+				<a target="_blank" class="twitter" href="<?php echo esc_url( $params['twitter']['url'] ); ?>"
 				   title="<?php esc_attr_e( 'X/Twitter', 'wish-list-for-woocommerce' ); ?>">
 					<i class="<?php echo esc_attr( apply_filters( 'alg_wc_wl_fa_icon_class', '', 'twitter' ) ); ?>" aria-hidden="true"></i>
 				</a>
@@ -54,7 +54,7 @@ $share_email_admin_txt   = isset( $params['email']['share_email_admin_txt'] ) ? 
 		<?php // Email ?>
 		<?php if ( $email_active ): ?>
 			<li class="alg-wc-wl-social-li">
-				<a class="email"
+				<a class="email" role="button" tabindex="0"
 				   title="<?php esc_attr_e( 'Email', 'wish-list-for-woocommerce' ); ?>">
 					<i class="<?php echo esc_attr( apply_filters( 'alg_wc_wl_fa_icon_class', '', 'email' ) ); ?>" aria-hidden="true"></i>
 				</a>
@@ -105,7 +105,6 @@ $share_email_admin_txt   = isset( $params['email']['share_email_admin_txt'] ) ? 
 				</div>
 
 				<div class="alg-wc-email-send-to alg-wc-row">
-					<input type="hidden" name="<?php echo esc_attr( Alg_WC_Wish_List_Query_Vars::SEND_BY_EMAIL ); ?>" value="1"/>
 					<label class="alg-wc-wl-email-section"><?php esc_html_e( 'Send to:', 'wish-list-for-woocommerce' ); ?></label>
 
 					<input class="alg-wc-wl-radio" checked type="radio" id="alg_wc_wl_email_friends"

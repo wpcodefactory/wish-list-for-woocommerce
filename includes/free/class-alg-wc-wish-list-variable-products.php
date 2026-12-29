@@ -44,62 +44,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Variable_Products' ) ) {
 				'yes' === get_option( Alg_WC_Wish_List_Settings_List::OPTION_SAVE_ATTRIBUTES, 'yes' ) &&
 				'wish-list.php' === $path
 			) {
-				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only query var used to identify a shared wishlist view, no data mutation.
-				$user_id_from_query_string = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER ] ) ) : '';
-				$shared_user               = Alg_WC_Wish_List_Query_Vars::parse_shared_user_id( $user_id_from_query_string );
-				$query_var_user_id         = $shared_user['user_id'];
-				$query_var_guest_id        = $shared_user['guest_id'];
-				// Tries to get user if from query string
-				$query_var_user = $query_var_user_id ? get_user_by( 'ID', $query_var_user_id ) : - 1;
-				$user_id        = false;
-				// If finds user id from query string and if it's a user, gets metas from user meta table, if not, gets from transient
-				$get_user_from = 'transient';
-				if ( is_a( $query_var_user, 'WP_User' ) ) {
-					$user_id       = $query_var_user->ID;
-					$get_user_from = 'user_meta';
-				} else {
-					$user_id = $query_var_user_id ? $query_var_user_id : $query_var_guest_id;
-				}
-				// If not finds user id from query string, so get id from current user
-				if ( ! $user_id ) {
-					if ( is_user_logged_in() ) {
-						$get_user_from = 'user_meta';
-						$user          = wp_get_current_user();
-						$user_id       = $query_var_user_id ? $query_var_user_id : $user->ID;
-					} else {
-						$user_id = $query_var_guest_id ? $query_var_guest_id : Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id();
-					}
-				}
-				// Gets metas from transient or user_meta
-				if ( $get_user_from == 'transient' ) {
-					$transient     = Alg_WC_Wish_List_Transients::WISH_LIST_METAS;
-					$old_user_meta = get_transient( "{$transient}{$user_id}" );
-				} else if ( $get_user_from == 'user_meta' ) {
-					$user_id       = $query_var_user_id ? $query_var_user_id : $user->ID;
-					$old_user_meta = get_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS, true );
-				}
-
-				$current_tab_id = '';
-
-				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-				$wtab_get = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
-				if ( $wtab_get > 0 ) {
-					$current_tab_id = $wtab_get;
-				}
-
-				if ( $current_tab_id > 0 ) {
-					$user_id_int    = (int) $user_id;
-					$current_tab_id = (int) $current_tab_id;
-					if ( $get_user_from === 'user_meta' && $user_id_int > 0 ) {
-						$old_user_meta_multiple = get_user_meta( $user_id_int, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS_MULTIPLE, true );
-					} else {
-						$transient_multiple     = Alg_WC_Wish_List_Transients::WISH_LIST_METAS_MULTIPLE_STORE;
-						$old_user_meta_multiple = get_transient( "{$transient_multiple}{$user_id}" );
-					}
-					$old_user_meta = isset( $old_user_meta_multiple[ $current_tab_id ] ) ? $old_user_meta_multiple[ $current_tab_id ] : array();
-				}
-
-				$params['product_attributes'] = $old_user_meta;
+				$view  = Alg_WC_Wish_List_Query_Vars::get_view();
+				$metas = $view['is_private'] ? array() : Alg_WC_Wish_List_Store::get_metas( $view['owner'], $view['index'] );
+				$params['product_attributes'] = $metas;
 			}
 
 			return $params;
@@ -116,8 +63,8 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Variable_Products' ) ) {
 		 * @throws Exception
 		 */
 		public function save_product_attributes( $ajax_response ) {
-$posted_nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $_POST['security'] ) ) : '';
-		if ( empty( $posted_nonce ) || ! wp_verify_nonce( $posted_nonce, 'alg_wc_wl' ) ) {
+			$posted_nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $_POST['security'] ) ) : '';
+			if ( empty( $posted_nonce ) || ! wp_verify_nonce( $posted_nonce, 'alg_wc_wl' ) ) {
 				return;
 			}
 
@@ -127,8 +74,9 @@ $posted_nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $
 				! empty( $item_id = filter_var( wp_unslash( $_POST['alg_wc_wl_item_id'] ), FILTER_VALIDATE_INT ) ) &&
 				isset( $_POST['variation_id'] ) &&
 				! empty( $variation_id = filter_var( wp_unslash( $_POST['variation_id'] ), FILTER_VALIDATE_INT ) ) &&
-				isset( $_POST['attributes'] ) &&
-				! empty( $attributes = array_map( 'sanitize_text_field', wp_unslash( $_POST['attributes'] ) ) )
+				isset( $_POST['attributes'], $ajax_response['action'] ) &&
+				'added' === $ajax_response['action'] &&
+				! empty( $attributes = map_deep( (array) wp_unslash( $_POST['attributes'] ), 'sanitize_text_field' ) )
 			) {
 				$unlogged_user_id          = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id();
 				$user_id                   = ! is_user_logged_in() ? $unlogged_user_id : wp_get_current_user()->ID;
@@ -192,7 +140,7 @@ $posted_nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $
 				'yes' === get_option( 'alg_wc_wl_allow_variations', 'yes' ) &&
 				is_a( $product, 'WC_Product_Variable' )
 			) {
-				$wishlisted_items = Alg_WC_Wish_List::get_wish_list( is_user_logged_in() ? get_current_user_id() : null, is_user_logged_in() ? false : true, true );
+				$wishlisted_items = Alg_WC_Wish_List_Store::get_all_items( Alg_WC_Wish_List_Store::current_owner() );
 				$php_to_js        = array(
 					'variable_product_id' => $product->get_id(),
 					'wishlist'            => is_array( $wishlisted_items ) ? array_map( 'intval', array_values( $wishlisted_items ) ) : array(),
@@ -210,7 +158,8 @@ $posted_nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $
 								$( '.alg-wc-wl-variable-product' ).attr( 'data-item_id', itemId );
 								$( '.alg-wc-wl-variable-product' ).removeClass( 'remove add' );
 								let btnClass = data.wishlist.includes( itemId ) ? 'remove' : 'add';
-								$( '.alg-wc-wl-variable-product' ).addClass( btnClass )
+								$( '.alg-wc-wl-variable-product' ).addClass( btnClass );
+								$( '.alg-wc-wl-variable-product[aria-pressed]' ).attr( 'aria-pressed', 'remove' === btnClass ? 'true' : 'false' );
 							}
 						}
 
@@ -221,9 +170,22 @@ $posted_nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $
 						$( ".single_variation_wrap" ).on( "show_variation", function ( event, variation ) {
 							sync_toggle_btn( variation.variation_id );
 						} );
+						function set_in_wishlist( itemId, inWishlist ) {
+							data.wishlist = data.wishlist.filter( function ( id ) {
+								return id !== itemId;
+							} );
+							if ( inWishlist ) {
+								data.wishlist.push( itemId );
+							}
+						}
+
 						$( "body" ).on( 'alg_wc_wl_toggle_wl_item', function ( e ) {
-							let changedItemID = parseInt( e.item_id );
-							data.wishlist.includes( changedItemID ) ? data.wishlist.splice( data.wishlist.indexOf( changedItemID ), 1 ) : data.wishlist.push( changedItemID );
+							if ( e.response.success ) {
+								set_in_wishlist( parseInt( e.item_id ), 'added' === e.response.data.action );
+							}
+						} );
+						$( "body" ).on( 'alg_wc_wl_lists_saved', function ( e ) {
+							set_in_wishlist( parseInt( e.item_id ), e.in_a_list );
 						} );
 					} )
 				</script>

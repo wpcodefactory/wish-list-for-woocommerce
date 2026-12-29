@@ -8,6 +8,9 @@
 
 __webpack_public_path__ = ALG_WC_WISHLIST_JS_OBJ.plugin_url + "/assets/";
 
+// Loaded with the page itself, because scripts in the page use it.
+require( './modules/request' );
+
 // Dynamic modules.
 let modules = ALG_WC_WISHLIST_JS_OBJ.modules_to_load;
 if (modules && modules.length) {

@@ -107,21 +107,10 @@ if( $work_with_cache && get_option( 'woocommerce_myaccount_page_id' ) == $curren
 	$page = $wl_tab_slug;
 }
 
-if ( is_user_logged_in() ) {
-	$user    = wp_get_current_user();
-	$user_id = $user->ID;
-} else {
+$view    = isset( $params['view'] ) ? $params['view'] : Alg_WC_Wish_List_Query_Vars::get_view();
+$user_id = $view['owner'];
+if ( ! $user_id && ! $user_id_from_query_string ) {
 	$user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id( true );
-}
-
-$share_user_id = ! empty( $user_id_from_query_string ) ? Alg_WC_Wish_List_Query_Vars::crypt_user( $user_id_from_query_string, 'd' ) : null;
-
-if ( $share_user_id ) {
-	$user_id = (int) $share_user_id;
-}
-
-if ( $share_user_id == null && ! empty( $user_id_from_query_string ) ) {
-	$user_id = $user_id_from_query_string;
 }
 
 if ( ! empty( $user_id_from_query_string ) ) {
@@ -137,32 +126,20 @@ if ( ! empty( $user_id_from_query_string ) ) {
 	$query_string = '&';
 }
 
-$wishlist_list = Alg_WC_Wish_List::get_multiple_wishlists( $user_id );
+$wishlist_list = Alg_WC_Wish_List_Store::get_names( $user_id );
 
 $wishlist_has_items = ( $the_query != null && $the_query->have_posts() ) || ! empty( $wishlist_list );
 
 $current_tab_id    = '';
 $current_tab_title = $default_wl_text;
 
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-$wtab_get = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
-if ( $wtab_get > 0 ) {
-	$current_tab_id = $wtab_get;
+if ( $view['tab_id'] > 0 ) {
+	$current_tab_id = $view['tab_id'];
 }
 
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only shared-tab identifiers used only for rendering.
-if ( isset( $_GET['alg_wc_wl_user'] ) && isset( $_GET['stab'] ) ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only shared-tab identifier used only for rendering.
-	$stab = sanitize_text_field( wp_unslash( $_GET['stab'] ) );
-	$current_tab_id = Alg_WC_Wish_List_Query_Vars::crypt_user( $stab, 'd' );
-	$current_tab_id = absint( $current_tab_id );
-}
-
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-$user_tab = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ) : '';
-
-if ( empty( $current_tab_id ) && $user_tab ) {
-	$current_tab_id = $user_tab;
+if ( $view['is_private'] ) {
+	$empty_wishlist_text = __( 'This list is private.', 'wish-list-for-woocommerce' );
+	$wishlist_has_items  = false;
 }
 ?>
 
@@ -398,8 +375,8 @@ if ( empty( $current_tab_id ) && $user_tab ) {
 					<?php if ( $show_subtotal_col ) : ?>
 						<td data-title="<?php esc_attr_e( 'Subtotal', 'wish-list-for-woocommerce' ); ?>" class="product-price">
 							<?php $qty = apply_filters( 'alg_wc_wl_subtotal_qty', 1, $product, $products_attributes ); ?>
-							<?php $subtotal_value = ! empty( $product->get_price() ) ? $qty * $product->get_price() : ''; ?>
-							<div class="alg-wc-wl-subtotal" data-product-id="<?php echo esc_attr( $product->get_id() ); ?>" data-price="<?php echo esc_attr( $product->get_price() ) ?>"><?php echo wp_kses_post( wc_price( $subtotal_value ) ); ?></div>
+							<?php $subtotal_value = ! empty( $product->get_price() ) ? $qty * Alg_WC_Wish_List_Subtotal::get_unit_price( $product ) : ''; ?>
+							<div class="alg-wc-wl-subtotal" data-product-id="<?php echo esc_attr( $product->get_id() ); ?>" data-price="<?php echo esc_attr( Alg_WC_Wish_List_Subtotal::get_unit_price( $product ) ) ?>"><?php echo wp_kses_post( wc_price( $subtotal_value ) ); ?></div>
 						</td>
 					<?php endif; ?>
 

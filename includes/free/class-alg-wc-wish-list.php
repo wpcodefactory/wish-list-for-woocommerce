@@ -25,19 +25,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 		 * @return mixed
 		 */
 		public static function save_wish_list_on_register( $user_id ) {
-			$wishlisted_items = self::get_wish_list( null );
-			if ( is_array( $wishlisted_items ) && count( $wishlisted_items ) > 0 ) {
-				foreach ( $wishlisted_items as $key => $item_id ) {
-					Alg_WC_Wish_List_Item::add_item_to_wish_list( $item_id, $user_id );
-					Alg_WC_Wish_List_Item::remove_item_from_wish_list( $item_id, null, true );
-				}
-
-			}
-			$transient        = Alg_WC_Wish_List_Transients::WISH_LIST_METAS;
-			$unlogged_user_id = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id();
-			$metas            = get_transient( "{$transient}{$unlogged_user_id}" );
-			if ( $metas ) {
-				$response = update_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS, $metas );
+			// Somebody who is logged in creates an account for another person, so the list in this browser is not theirs.
+			if ( ! is_user_logged_in() ) {
+				Alg_WC_Wish_List_Store::move_guest_to_user( Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id(), $user_id );
 			}
 
 			return $user_id;
@@ -56,18 +46,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 			if ( ! $user ) {
 				return;
 			}
-			$user_id = $user->ID;
-
-			$wishlist_unlogged = Alg_WC_Wish_List::get_wish_list( null );
-
-			if ( is_array( $wishlist_unlogged ) && count( $wishlist_unlogged ) > 0 ) {
-				foreach ( $wishlist_unlogged as $key => $item_id ) {
-					if ( ! Alg_WC_Wish_List_Item::is_item_in_wish_list( $item_id, $user_id ) ) {
-						Alg_WC_Wish_List_Item::add_item_to_wish_list( $item_id, $user_id );
-					}
-					Alg_WC_Wish_List_Item::remove_item_from_wish_list( $item_id, null, true );
-				}
-			}
+			Alg_WC_Wish_List_Store::move_guest_to_user( Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id(), $user->ID );
 		}
 
 		/**
@@ -128,12 +107,12 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 		 * @return string
 		 */
 		public static function get_url() {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to build a link, no data is processed.
-			$wtab = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
+			$view = Alg_WC_Wish_List_Query_Vars::get_view();
+			$wtab = $view['tab_id'];
 			$url = add_query_arg( array_filter( array(
-				Alg_WC_Wish_List_Query_Vars::USER          => is_user_logged_in() ? Alg_WC_Wish_List_Query_Vars::crypt_user( get_current_user_id() ) : Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id(),
+				Alg_WC_Wish_List_Query_Vars::USER          => Alg_WC_Wish_List_Query_Vars::get_share_code( Alg_WC_Wish_List_Store::current_owner() ),
 				Alg_WC_Wish_List_Query_Vars::USER_UNLOGGED => is_user_logged_in() ? 0 : 1,
-				'stab' => Alg_WC_Wish_List_Query_Vars::crypt_user( $wtab ),
+				'stab'                                     => $wtab > 0 ? Alg_WC_Wish_List_Query_Vars::crypt_user( $wtab ) : '',
 			) ), get_permalink( Alg_WC_Wish_List_Page::get_wish_list_page_id() ) );
 
 			return $url;
@@ -401,6 +380,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function get_multiple_wishlists( $user_id = null, $use_id_from_unlogged_user = false ) {
+			$user_id = Alg_WC_Wish_List_Store::normalize_owner( $user_id );
 
 			if ( is_int( $user_id ) && $user_id > 0 ) {
 
@@ -428,6 +408,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function get_multiple_wishlists_with_all_item( $user_id = null ) {
+			$user_id = Alg_WC_Wish_List_Store::normalize_owner( $user_id );
 
 			if ( is_int( $user_id ) && $user_id > 0 ) {
 
@@ -456,35 +437,13 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 		 * @since   2.0.5
 		 */
 		public static function get_multiple_wishlist_items( $user_id = null, $use_id_from_unlogged_user = false, $ignore_excluded_items = false, $tab_id = 0 ) {
+			$user_id = Alg_WC_Wish_List_Store::normalize_owner( $user_id );
 
-			$current_tab_id = '';
-			$item_id        = - 99;
-
-			if ( $tab_id > 0 ) {
-				$item_id = $tab_id - 1;
+			if ( $tab_id < 1 ) {
+				$view   = Alg_WC_Wish_List_Query_Vars::get_view();
+				$tab_id = $view['tab_id'];
 			}
-
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-			$wtab_get = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
-			if ( $wtab_get > 0 ) {
-				$current_tab_id = $wtab_get;
-				$item_id        = $current_tab_id - 1;
-			}
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only shared-tab identifiers used only for rendering.
-			if ( isset( $_GET['alg_wc_wl_user'] ) && isset( $_GET['stab'] ) ) {
-				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only shared-tab identifier used only for rendering.
-				$stab = sanitize_text_field( wp_unslash( $_GET['stab'] ) );
-				$current_tab_id = Alg_WC_Wish_List_Query_Vars::crypt_user( $stab, 'd' );
-				$item_id        = absint( $current_tab_id ) - 1;
-			}
-
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-			$user_tab = isset( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Alg_WC_Wish_List_Query_Vars::USER_TAB ] ) ) : '';
-
-			if ( empty( $current_tab_id ) && $user_tab ) {
-				$current_tab_id = $user_tab;
-				$item_id        = $current_tab_id - 1;
-			}
+			$item_id = $tab_id > 0 ? $tab_id - 1 : - 99;
 
 			if ( is_int( $user_id ) && $user_id > 0 ) {
 
@@ -509,6 +468,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 			}
 
 			$wishlist_list = self::sanitize_wish_list_items( $wishlist_list );
+			if ( $ignore_excluded_items && ! empty( $wishlist_list ) ) {
+				$wishlist_list = array_values( self::remove_excluded_items( $wishlist_list ) );
+			}
 
 			// Alphabetical sorting
 			if (
@@ -535,22 +497,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List' ) ) {
 		 */
 		public static function get_multiple_wishlist_unique_items( $user_id = null, $use_id_from_unlogged_user = false ) {
 
-			$wishlisted_items = self::get_multiple_wishlists_with_all_item( $user_id );
-			$single_array     = array();
-
-			if ( is_array( $wishlisted_items ) && count( $wishlisted_items ) > 0 ) {
-
-
-				foreach ( $wishlisted_items as $key => $first_level_arr ) {
-					foreach ( $first_level_arr as $key_first => $value ) {
-						$single_array[] = $value;
-					}
-				}
-
-				$single_array = array_unique( $single_array );
-			}
-
-			return self::sanitize_wish_list_items( $single_array );
+			return self::sanitize_wish_list_items( self::get_multiple_wishlists_with_all_item( $user_id ) );
 
 		}
 

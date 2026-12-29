@@ -61,13 +61,16 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Note_Field' ) ) {
 							return;
 						}
 						let note = event.target.value;
-						let request = new XMLHttpRequest();
 						let prodId = event.target.getAttribute( 'data-item_id' );
 						let tabId = event.target.getAttribute( 'data-wtab_id' );
 						if ( prodId ) {
-							request.open( 'POST', '<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>', true );
-							request.setRequestHeader( 'Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8' );
-							request.send( 'action=alg_wc_wl_save_note&note=' + note + '&security=' + '<?php echo esc_js( wp_create_nonce( 'alg-wc-wl-security-save-note' ) ); ?>' + '&prod_id=' + prodId + '&wltab_id=' + tabId );
+							window.alg_wc_wl_save_field( {
+								action: 'alg_wc_wl_save_note',
+								note: note,
+								security: '<?php echo esc_js( wp_create_nonce( 'alg-wc-wl-security-save-note' ) ); ?>',
+								prod_id: prodId,
+								wltab_id: tabId
+							}, 'note' );
 						}
 					} );
 				} )
@@ -101,61 +104,36 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Note_Field' ) ) {
 		 * @return array|string|string[]
 		 */
 		function get_field_output( $product, $params = null ) {
-			$tab_id = '0';
-
-			$item_id            = $product->get_id();
-			$product_attributes = isset( $params['product_attributes'] ) ? $params['product_attributes'] : false;
-			$item_value         = isset( $product_attributes[ $product->get_id() ] ) && isset( $product_attributes[ $product->get_id() ]['note'] ) ? esc_attr( $product_attributes[ $product->get_id() ]['note'] ) : '';
-
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only tab identifier used to render output, no data is processed.
-			$wtab = isset( $_GET['wtab'] ) ? absint( wp_unslash( $_GET['wtab'] ) ) : 0;
-			if ( $wtab > 0 ) {
-				$tab_id    = $wtab;
-				$transient = Alg_WC_Wish_List_Transients::WISH_LIST_METAS_MULTIPLE_STORE;
-
-				if ( is_user_logged_in() ) {
-					$user    = wp_get_current_user();
-					$user_id = $user->ID;
-				} else {
-					$use_id_from_unlogged_user = true;
-					$user_id                   = Alg_WC_Wish_List_Unlogged_User::get_unlogged_user_id();
-				}
-
-				if ( is_int( $user_id ) && $user_id > 0 ) {
-
-					// get only multiple wishlist items
-					$old_user_meta_multiple = get_user_meta( $user_id, Alg_WC_Wish_List_User_Metas::WISH_LIST_ITEM_METAS_MULTIPLE, true );
-
-				} else {
-					$old_user_meta_multiple = get_transient( "{$transient}{$user_id}" );
-				}
-
-				$old_user_meta = ( isset( $old_user_meta_multiple[ $tab_id ] ) ? $old_user_meta_multiple[ $tab_id ] : array() );
-
-				$item_value = isset( $old_user_meta[ $product->get_id() ] ) && isset( $old_user_meta[ $product->get_id() ]['note'] ) ? esc_attr( $old_user_meta[ $product->get_id() ]['note'] ) : '';
-			}
+			$view       = Alg_WC_Wish_List_Query_Vars::get_view();
+			$tab_id     = $view['tab_id'];
+			$item_id    = $product->get_id();
+			$metas      = $view['is_private'] ? array() : Alg_WC_Wish_List_Store::get_metas( $view['owner'], $view['index'] );
+			$item_value = isset( $metas[ $item_id ]['note'] ) ? (string) $metas[ $item_id ]['note'] : '';
 
 			$replace_arr = array(
 				'{class}'     => 'alg-wc-wl-item-note',
 				'{name}'      => 'alg_wc_wl_item_note',
-				'{value}'     => esc_html( $item_value ),
+				'{id}'        => esc_attr( 'alg_wc_wl_item_note_' . $item_id ),
+				'{label}'     => esc_attr( $this->get_field_label() ),
+				'{value}'     => 'textarea' === get_option( Alg_WC_Wish_List_Settings_List::OPTION_NOTE_FIELD_TYPE, 'text' ) ? esc_textarea( $item_value ) : esc_attr( $item_value ),
 				'{item_id}'   => esc_attr( $item_id ),
 				'{wtab_id}'   => esc_attr( $tab_id ),
 				'{maxlength}' => esc_attr( get_option( Alg_WC_Wish_List_Settings_List::OPTION_NOTE_FIELD_MAX_LENGTH, 20 ) ),
 			);
 			$field_type  = get_option( Alg_WC_Wish_List_Settings_List::OPTION_NOTE_FIELD_TYPE, 'text' );
 			if ( 'text' == $field_type ) {
-				$field_str_dynamic = '<input class="{class}" maxlength="{maxlength}" name="{name}" id="{name}" type="text" value="{value}" data-item_id="{item_id}" data-wtab_id="{wtab_id}"/>';
+				$field_str_dynamic = '<input class="{class}" maxlength="{maxlength}" name="{name}" id="{id}" aria-label="{label}" type="text" value="{value}" data-item_id="{item_id}" data-wtab_id="{wtab_id}"/>';
 			} elseif ( 'textarea' == $field_type ) {
-				$field_str_dynamic = '<textarea class="{class}" maxlength="{maxlength}" name="{name}" id="{name}" type="text" data-item_id="{item_id}" data-wtab_id="{wtab_id}">{value}</textarea>';
+				$field_str_dynamic = '<textarea class="{class}" maxlength="{maxlength}" name="{name}" id="{id}" aria-label="{label}" data-item_id="{item_id}" data-wtab_id="{wtab_id}">{value}</textarea>';
 			}
 
 			// Wishlist note content for email.
 			$is_email = isset( $params['is_email'] ) ? $params['is_email'] : false;
 			if ( $is_email && $params['note_email'] == 'yes' ) {
-				$field_str_dynamic = '<p>{value}</p>';
+				$field_str_dynamic      = '<p>{value}</p>';
+				$replace_arr['{value}'] = esc_html( $item_value );
 			}
-			$field = str_replace( array_keys( $replace_arr ), array_values( $replace_arr ), $field_str_dynamic );
+			$field = strtr( $field_str_dynamic, $replace_arr );
 
 			return $field;
 		}
@@ -188,11 +166,15 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Note_Field' ) ) {
 				$sanitize_function = 'sanitize_textarea_field';
 			}
 
+			if ( ! Alg_WC_Wish_List_Store::current_visitor_can_edit() ) {
+				die();
+			}
+
 			// Conditions
 			if (
 				! isset( $_POST['note'] ) ||
 				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- $sanitize_function is a variable holding 'sanitize_text_field' or 'sanitize_textarea_field', the static analyzer can't trace dynamic function calls.
-				strlen( $note = $sanitize_function( wp_unslash( $_POST['note'] ) ) ) > $max_length ||
+				$this->get_length( $note = $sanitize_function( wp_unslash( $_POST['note'] ) ) ) > $max_length ||
 				! isset( $_POST['prod_id'] ) ||
 				empty( $prod_id = intval( wp_unslash( $_POST['prod_id'] ) ) )
 			) {
@@ -203,6 +185,22 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Note_Field' ) ) {
 			} else {
 				Alg_WC_Wish_List_Item::update_wish_list_item_metas( $prod_id, 'note', $note, null, true );
 			}
+		}
+
+		/**
+		 * Counts characters the way the browser does, so that accents and other alphabets get the full length.
+		 *
+		 * @version 4.0.0
+		 * @since   4.0.0
+		 *
+		 * @param   string  $text
+		 *
+		 * @return int
+		 */
+		function get_length( $text ) {
+			$text = str_replace( "\r\n", "\n", $text );
+
+			return function_exists( 'mb_strlen' ) ? mb_strlen( $text, 'UTF-8' ) : strlen( $text );
 		}
 
 		/**

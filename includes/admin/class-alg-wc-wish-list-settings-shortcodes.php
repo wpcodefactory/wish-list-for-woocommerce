@@ -186,7 +186,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Settings_Shortcodes' ) ) :
 						                       ),
 						                       'link'                  => array(
 							                       'desc'    => __( 'If enabled, the icon will point to the wishlist page.', 'wish-list-for-woocommerce' ),
-							                       'default' => 'false',
+							                       'default' => 'true',
 						                       ),
 					                       ) ),
 					'type'              => 'checkbox',

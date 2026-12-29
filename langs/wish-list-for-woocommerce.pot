@@ -2,14 +2,14 @@
 # This file is distributed under the GNU General Public License v3.0.
 msgid ""
 msgstr ""
-"Project-Id-Version: Wishlist for WooCommerce: Multiple Wishlists per Customer 4.0.0\n"
+"Project-Id-Version: Wishlist for WooCommerce: Multiple Wishlists per Customer 4.0.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wish-list-for-woocommerce\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T09:17:43+00:00\n"
+"POT-Creation-Date: 2026-12-29T18:30:30+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wish-list-for-woocommerce\n"
@@ -1771,7 +1771,7 @@ msgstr ""
 #: includes/admin/class-alg-wc-wish-list-settings-shortcodes.php:123
 #: includes/admin/class-alg-wc-wish-list-settings-texts.php:179
 #: includes/class-alg-wc-wish-list-core.php:444
-#: includes/free/class-alg-wc-wish-list-shortcodes.php:397
+#: includes/free/class-alg-wc-wish-list-shortcodes.php:415
 msgid "Remove all"
 msgstr ""
 
@@ -2847,7 +2847,7 @@ msgstr ""
 #: includes/admin/class-alg-wc-wish-list-settings-texts.php:291
 #: includes/admin/class-alg-wc-wish-list-settings-texts.php:293
 #: includes/free/class-alg-wc-wish-list-ajax.php:723
-#: includes/free/class-alg-wc-wish-list-shortcodes.php:286
+#: includes/free/class-alg-wc-wish-list-shortcodes.php:304
 #: includes/free/class-alg-wc-wish-list-store.php:241
 #: templates/admin-wish-list-multiple.php:129
 msgid "Default Wishlist"
@@ -3141,15 +3141,15 @@ msgstr ""
 msgid "Check my Wish List"
 msgstr ""
 
-#: includes/free/class-alg-wc-wish-list-shortcodes.php:326
+#: includes/free/class-alg-wc-wish-list-shortcodes.php:344
 msgid "Params:"
 msgstr ""
 
-#: includes/free/class-alg-wc-wish-list-shortcodes.php:367
+#: includes/free/class-alg-wc-wish-list-shortcodes.php:385
 msgid "Default value:"
 msgstr ""
 
-#: includes/free/class-alg-wc-wish-list-shortcodes.php:370
+#: includes/free/class-alg-wc-wish-list-shortcodes.php:388
 msgid "Possible values:"
 msgstr ""
 
@@ -3314,28 +3314,28 @@ msgid "Buy credits"
 msgstr ""
 
 #. translators: %1$s: credits used, %2$s: credits left
-#: includes/pro/class-alg-wc-wish-list-pro-ai.php:306
+#: includes/pro/class-alg-wc-wish-list-pro-ai.php:318
 #, php-format
 msgid "Credits used: %1$s, left: %2$s."
 msgstr ""
 
-#: includes/pro/class-alg-wc-wish-list-pro-ai.php:307
+#: includes/pro/class-alg-wc-wish-list-pro-ai.php:319
 msgid "Please read the text before you save or send it."
 msgstr ""
 
-#: includes/pro/class-alg-wc-wish-list-pro-ai.php:354
+#: includes/pro/class-alg-wc-wish-list-pro-ai.php:371
 msgid "AI is not available."
 msgstr ""
 
-#: includes/pro/class-alg-wc-wish-list-pro-ai.php:357
+#: includes/pro/class-alg-wc-wish-list-pro-ai.php:374
 msgid "AI is not available for this plugin yet. Nothing was charged."
 msgstr ""
 
-#: includes/pro/class-alg-wc-wish-list-pro-ai.php:385
+#: includes/pro/class-alg-wc-wish-list-pro-ai.php:402
 msgid "The AI gave no usable answer. Please try again."
 msgstr ""
 
-#: includes/pro/class-alg-wc-wish-list-pro-ai.php:385
+#: includes/pro/class-alg-wc-wish-list-pro-ai.php:402
 msgid "Nothing was charged."
 msgstr ""
 

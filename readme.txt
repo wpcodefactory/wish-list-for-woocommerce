@@ -3,7 +3,7 @@ Contributors: wpcodefactory, omardabbas, karzin, anbinder, kousikmukherjeeli
 Tags: woocommerce, wishlist, woocommerce wishlist, add to wishlist, product wishlist
 Requires at least: 6.1
 Tested up to: 7.2
-Stable tag: 4.0.0
+Stable tag: 4.0.1
 Requires PHP: 7.4
 License: GNU General Public License v3.0
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -282,6 +282,13 @@ Once activated, access the plugin's settings by navigating to “WooCommerce > S
 8. Choose if you want to notify your users about items being added to wish list
 
 == Changelog ==
+
+= 4.0.1 - 29/12/2026 =
+* Fix - Pro - AI texts for offers always name the discount, and use the placeholder instead of the name of the product.
+* Fix - Pro - AI texts are written in the language of the note, also when the shop has another language.
+* Fix - Pro - Insights - "Most wanted products" was empty on stores with a MariaDB database.
+* Fix - Wishlist table - "Select options" and "Add to cart" links broke after changing the quantity.
+* Fix - Shortcodes - Switching off `[alg_wc_wl_icon]` had no effect. The menu icon has its own option and stays.
 
 = 4.0.0 - 29/12/2026 =
 * New - Multiple wishlists - Customers can rename a list, move products between lists and make a list private. Three new options, off by default.

@@ -93,6 +93,24 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Shortcodes' ) ) {
 		 * @since   1.6.0
 		 */
 		public function sc_alg_wc_wl_icon( $atts ) {
+			if ( 'no' === get_option( 'alg_wc_wl_sc_icon', 'yes' ) ) {
+				return '[' . self::SHORTCODE_WISH_LIST_ICON . ']';
+			}
+
+			return self::get_icon( $atts );
+		}
+
+		/**
+		 * Gets the wishlist icon. The menu item uses it too, also when the shortcode is switched off.
+		 *
+		 * @version 4.0.1
+		 * @since   4.0.1
+		 *
+		 * @param array|string $atts Shortcode attributes.
+		 *
+		 * @return string
+		 */
+		public static function get_icon( $atts ) {
 			$atts = shortcode_atts( array(
 				'counter'               => 'true',
 				'amount'                => '',

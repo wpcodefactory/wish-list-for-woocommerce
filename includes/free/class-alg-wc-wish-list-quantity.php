@@ -272,9 +272,9 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Quantity' ) ) {
 						var addToCartBtn = tr.querySelectorAll( '.add_to_cart_button' );
 						if ( addToCartBtn.length ) {
 							addToCartBtn[ 0 ].setAttribute( 'data-quantity', event.target.value );
-							let href = new URLSearchParams( addToCartBtn[ 0 ].getAttribute( 'href' ) );
-							href.set( 'quantity', event.target.value );
-							addToCartBtn[ 0 ].setAttribute( 'href', '?' + href );
+							let url = new URL( addToCartBtn[ 0 ].getAttribute( 'href' ), window.location.href );
+							url.searchParams.set( 'quantity', event.target.value );
+							addToCartBtn[ 0 ].setAttribute( 'href', url.href );
 						}
 					} );
 				} )

@@ -30,7 +30,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 		 * @since 1.0.0
 		 * @var   string
 		 */
-		public $version = '4.0.0';
+		public $version = '4.0.1';
 
 		/**
 		 * @since 1.0.0
@@ -541,7 +541,7 @@ if ( ! class_exists( 'Alg_WC_Wish_List_Core' ) ) {
 				if ( in_array( 'wish-list-icon', $item->classes ) ) {
 					$alg_wc_wl_icon_ignore_excluded_items = apply_filters( 'alg_wc_wl_icon_ignore_excluded_items', true );
 					$alg_wc_wl_icon_ignore_excluded_items = $alg_wc_wl_icon_ignore_excluded_items ? 'true' : 'false';
-					$item->title                          = do_shortcode( '[alg_wc_wl_icon link="false" ignore_excluded_items="' . $alg_wc_wl_icon_ignore_excluded_items . '"]' );
+					$item->title                          = Alg_WC_Wish_List_Shortcodes::get_icon( array( 'link' => 'false', 'ignore_excluded_items' => $alg_wc_wl_icon_ignore_excluded_items ) );
 				}
 			}
 
